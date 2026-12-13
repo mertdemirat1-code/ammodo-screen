@@ -522,7 +522,7 @@ input, textarea { font: inherit; color: inherit; }
   }
   /* Anfragen zusätzlich an die Sammelstelle (Supabase) schicken.
      Erst in einen Postausgang auf dem Gerät, damit bei schlechtem WLAN nichts verloren geht. */
-  var SB_URL = '', SB_KEY = 'sb_publishable_gE14Y4XTGvDb14Cz6lFT5g_TMYfKztQ', SB_STORE = 'sagmeister', sbBusy = false;
+  var SB_URL = 'https://bsxckavgvethfgkivbli.supabase.co', SB_KEY = 'sb_publishable_gE14Y4XTGvDb14Cz6lFT5g_TMYfKztQ', SB_STORE = 'sagmeister', sbBusy = false;
   function sbFlush() {
     if (!SB_URL || sbBusy) return;
     var q = store.get('outbox', []); if (!Array.isArray(q) || !q.length) return;
