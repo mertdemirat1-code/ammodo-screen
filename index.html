@@ -216,6 +216,9 @@ input, textarea { font: inherit; color: inherit; }
 .hist th, .hist td { text-align: left; padding: .6em .6em .6em 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 .hist th { font-weight: 500; color: var(--mid); letter-spacing: .06em; text-transform: uppercase; font-size: 12px; }
 .big { font-size: clamp(2rem, 5vmin, 3rem); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+#impDrop[data-over="true"] { outline: 2px dashed var(--ink); outline-offset: -8px; }
+.imp-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0 1rem; }
+.field select { width: 100%; min-height: 44px; padding: 0 .6em; background: var(--off); border: 1px solid var(--line); font: inherit; }
 @media (max-width: 860px) { .grid2, .picks { grid-template-columns: 1fr; } }
 .boot { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: var(--off); transition: opacity .45s var(--ease); }
 .boot[data-done="true"] { opacity: 0; pointer-events: none; }
@@ -401,6 +404,13 @@ input, textarea { font: inherit; color: inherit; }
       <h1>Läufer &amp; Hidden Gems</h1>
       <p class="t-sub" id="dashSub"></p>
       <div id="dashBody"></div>
+      <div class="grid2 grid1" id="impBox" hidden><div class="panel" id="impDrop">
+        <h2>Advarics-Export übernehmen</h2>
+        <p>CSV- oder Excel-Datei der Vorwoche hier hineinziehen oder auswählen. Läufer, Penner, knappe Größen, Fokus der Woche und die Auswahl für den Screen werden automatisch berechnet und überall übernommen.</p>
+        <div class="row" style="margin-top:.8rem"><button type="button" class="btn btn--solid" id="impPick">Datei wählen</button><span class="hint">oder hierher ziehen · .csv oder .xlsx</span></div>
+        <input type="file" id="impFile" accept=".csv,.txt,.xlsx,.xls" hidden>
+        <div id="impOut"></div>
+      </div></div>
     </div>
   </div>
 </section>
@@ -683,8 +693,7 @@ input, textarea { font: inherit; color: inherit; }
   }
   // Holt sortiment.json. Bei Fehlern bleibt der zuletzt geladene Stand stehen.
   function load() {
-    fetch(DATA_URL + '?t=' + Date.now(), { cache: 'no-store' })
-      .then(function (r) { if (!r.ok) throw new Error('Status ' + r.status); return r.json(); })
+    sbRow('screen').catch(function () { return getJSON(DATA_URL); })
       .then(function (raw) {
         var same = JSON.stringify(raw) === JSON.stringify(store.get('lastData', null)) && state.source === 'file';
         state.err = ''; state.loadedAt = new Date().toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
@@ -776,7 +785,7 @@ input, textarea { font: inherit; color: inherit; }
     });
   }
   function readTeam(priv, file) {
-    return getJSON(file || 'team.enc.json').then(function (enc) {
+    return getEnc(file || 'team.enc.json').then(function (enc) {
       return S.importKey('jwk', enc.epk, EC, false, [])
         .then(function (epk) { return S.deriveKey({ name: 'ECDH', public: epk }, priv, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); })
         .then(function (k) { return S.decrypt({ name: 'AES-GCM', iv: ub(enc.iv) }, k, ub(enc.ct)); })
@@ -854,6 +863,7 @@ input, textarea { font: inherit; color: inherit; }
       $('#lgGo').disabled = true; lgMsg('Wird geprüft …');
       unlock(name, pw).then(function (k) {
         team.key = k; $('#lgPw').value = '';
+        unlockAdmin(name, pw, $('#lgKeep').checked);
         if ($('#lgKeep').checked) return S.exportKey('jwk', k).then(function (j) { store.set('teamkey', j); });
       }).then(function () { lgMsg(''); return loadTeam(); })
         .catch(function (err) { lgMsg(err && err.message === 'bad' ? 'Name oder Passwort stimmt nicht.' : 'Anmelden ging gerade nicht. Bitte nochmal versuchen.', true); })
@@ -890,6 +900,7 @@ input, textarea { font: inherit; color: inherit; }
   }
   function renderDash() {
     var d = dsh.data; if (!d) return;
+    $('#impBox').hidden = !adm.code;
     var weeks = (Array.isArray(d.weeks) ? d.weeks : []).slice().sort(function (a, b) { return String(b.id).localeCompare(String(a.id)); });
     $('#dlogin').hidden = true; $('#dashView').hidden = false; $('#dashOut').hidden = false;
     if (!weeks.length) { $('#dashSub').textContent = ''; $('#dashBody').innerHTML = '<div class="grid2 grid1"><div class="panel"><p>Noch keine Woche eingetragen.</p></div></div>'; return; }
@@ -946,6 +957,7 @@ input, textarea { font: inherit; color: inherit; }
     dsh.open = true; $('#dash').hidden = false; closeSettings(); closeDetail();
     if (location.hash !== '#dashboard') { try { location.hash = 'dashboard'; } catch (e) {} }
     clearInterval(dsh.t); dsh.t = setInterval(loadDash, 600000);
+    restoreAdmin();
     if (dsh.data) { renderDash(); loadDash(); return; }
     if (team.key) { loadDash(); return; }
     var kept = store.get('teamkey', null);
@@ -956,7 +968,7 @@ input, textarea { font: inherit; color: inherit; }
     dsh.open = false; $('#dash').hidden = true; clearInterval(dsh.t);
     if (location.hash === '#dashboard') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
   }
-  function signOut() { store.set('teamkey', null); team.key = null; team.data = null; dsh.data = null; $('#lgPw').value = ''; $('#dPw').value = ''; lgMsg(''); dMsg(''); }
+  function signOut() { store.set('adminkey', null); adm.code = ''; imp = null; $('#impOut').innerHTML = ''; store.set('teamkey', null); team.key = null; team.data = null; dsh.data = null; $('#lgPw').value = ''; $('#dPw').value = ''; lgMsg(''); dMsg(''); }
   function bindDash() {
     $('#btnDash').addEventListener('click', openDash);
     $('#dashBack').addEventListener('click', function () { closeDash(); setView('home'); });
@@ -969,6 +981,7 @@ input, textarea { font: inherit; color: inherit; }
       $('#dGo').disabled = true; dMsg('Wird geprüft …');
       unlock(name, pw).then(function (k) {
         team.key = k; $('#dPw').value = '';
+        unlockAdmin(name, pw, $('#dKeep').checked);
         if ($('#dKeep').checked) return S.exportKey('jwk', k).then(function (j) { store.set('teamkey', j); });
       }).then(function () { dMsg(''); return loadDash(); })
         .catch(function (err) { dMsg(err && err.message === 'bad' ? 'Name oder Passwort stimmt nicht.' : 'Anmelden ging gerade nicht. Bitte nochmal versuchen.', true); })
@@ -976,6 +989,319 @@ input, textarea { font: inherit; color: inherit; }
     });
     window.addEventListener('hashchange', function () { if (location.hash === '#dashboard') { if (!dsh.open) openDash(); } else if (dsh.open) closeDash(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && dsh.open) closeDash(); });
+  }
+
+  /* =====================================================================
+     Wochendaten in Supabase (Tabelle ammodo_daten) + CSV-Import für admin.
+     screen = öffentlich (nur was Kunden sehen), team/admin = verschlüsselt.
+     Speichern geht nur mit dem Schreibcode aus dem admin-Tresor.
+     ===================================================================== */
+  var adm = { code: '' }, imp = null, xlsxP = null, WEEK = 7 * 864e5;
+  function sbRow(art) {
+    if (!SB_URL) return Promise.reject(new Error('aus'));
+    return fetch(SB_URL + '/rest/v1/ammodo_daten?select=inhalt&store=eq.' + encodeURIComponent(SB_STORE) + '&art=eq.' + art, { headers: { apikey: SB_KEY }, cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('Status ' + r.status); return r.json(); })
+      .then(function (rows) { if (!rows || !rows[0] || !rows[0].inhalt) throw new Error('leer'); return rows[0].inhalt; });
+  }
+  function getEnc(file) {
+    var art = file === 'team.enc.json' ? 'team' : file === 'admin.enc.json' ? 'admin' : '';
+    return art ? sbRow(art).catch(function () { return getJSON(file); }) : getJSON(file);
+  }
+  function unlockAdmin(name, pw, keep) {
+    if (String(name).trim().toLowerCase() !== 'admin' || !S) return Promise.resolve();
+    return unlock(name, pw, 'admin-keys.json').then(function (k) {
+      return readTeam(k, 'admin-secrets.enc.json').then(function (s) {
+        adm.code = s && s.schreibcode ? String(s.schreibcode) : '';
+        if (dsh.open) renderDash();
+        if (keep) return S.exportKey('jwk', k).then(function (j) { store.set('adminkey', j); });
+      });
+    }).catch(function () {});
+  }
+  function restoreAdmin() {
+    var j = store.get('adminkey', null); if (!j || adm.code || !S) return;
+    S.importKey('jwk', j, EC, true, ['deriveKey']).then(function (k) { return readTeam(k, 'admin-secrets.enc.json'); })
+      .then(function (s) { adm.code = s && s.schreibcode ? String(s.schreibcode) : ''; if (dsh.open) renderDash(); })
+      .catch(function () { store.set('adminkey', null); });
+  }
+  function b64(u) { var s = ''; for (var i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+  function encFor(obj) {
+    return getJSON('team-keys.json').then(function (keys) {
+      return Promise.all([S.importKey('jwk', keys.pub, EC, false, []), S.generateKey(EC, true, ['deriveKey'])]);
+    }).then(function (a) {
+      var iv = crypto.getRandomValues(new Uint8Array(12));
+      return S.deriveKey({ name: 'ECDH', public: a[0] }, a[1].privateKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt'])
+        .then(function (k) { return Promise.all([S.encrypt({ name: 'AES-GCM', iv: iv }, k, new TextEncoder().encode(JSON.stringify(obj))), S.exportKey('jwk', a[1].publicKey)]); })
+        .then(function (r) { return { v: 1, epk: r[1], iv: b64(iv), ct: b64(new Uint8Array(r[0])) }; });
+    });
+  }
+  function sbSave(art, inhalt) {
+    return fetch(SB_URL + '/rest/v1/rpc/daten_speichern', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: adm.code, p_store: SB_STORE, p_art: art, p_inhalt: inhalt }) })
+      .then(function (r) { if (!r.ok) return r.text().then(function (t) { throw new Error('Speichern abgelehnt (' + r.status + '): ' + t.slice(0, 140)); }); });
+  }
+
+  // ---- Kalenderwochen ----
+  function isoMonday(id) {
+    var m = /^(\d{4})-W(\d{1,2})$/.exec(String(id || '')); if (!m) return null;
+    var j4 = Date.UTC(+m[1], 0, 4), day = (new Date(j4).getUTCDay() + 6) % 7;
+    return j4 - day * 864e5 + (+m[2] - 1) * WEEK;
+  }
+  function weekNoOf(ms) { var y = new Date(ms + 3 * 864e5).getUTCFullYear(); return 1 + Math.round((ms - isoMonday(y + '-W1')) / WEEK); }
+  function idOfMs(ms) { var mon = ms - ((new Date(ms).getUTCDay() + 6) % 7) * 864e5, y = new Date(mon + 3 * 864e5).getUTCFullYear(); return y + '-W' + ('0' + weekNoOf(mon)).slice(-2); }
+  function todayUTC() { var d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); }
+  function defaultWeek() { var t = todayUTC(); return new Date(t).getUTCDay() === 0 ? idOfMs(t) : idOfMs(t - WEEK); }
+  function wkDiff(a, b) { var x = isoMonday(a), y = isoMonday(b); return x == null || y == null ? 99 : Math.round((x - y) / WEEK); }
+  function fmtD(ms) { var d = new Date(ms); return ('0' + d.getUTCDate()).slice(-2) + '.' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '.' + d.getUTCFullYear(); }
+
+  // ---- Datei lesen und Spalten erkennen ----
+  var FIELDS = [
+    ['art', 'Artikelnummer', ['artikelnummer', 'artnr', 'art nr', 'artikelnr', 'artikel nr', 'artikel', 'modellnr', 'modell nr', 'modell', 'sku', 'ean', 'artikelcode']],
+    ['name', 'Bezeichnung', ['bezeichnung', 'artikelbezeichnung', 'beschreibung', 'artikeltext', 'kurztext', 'text', 'name']],
+    ['brand', 'Marke', ['marke', 'lieferant', 'hersteller', 'brand', 'label']],
+    ['color', 'Farbe', ['farbe', 'farbbezeichnung', 'color']],
+    ['size', 'Größe', ['groesse', 'größe', 'gr', 'size']],
+    ['category', 'Warengruppe', ['warengruppe', 'wgr', 'kategorie', 'artikelgruppe', 'gruppe']],
+    ['sold', 'Verkauft (Stk)', ['verkauft', 'vk menge', 'vkmenge', 'verkaufsmenge', 'absatz', 'menge', 'anzahl', 'stk verkauft', 'verkauft stk']],
+    ['revenue', 'Umsatz', ['umsatz', 'vk umsatz', 'umsatz brutto', 'umsatz netto', 'erloes', 'erlös', 'betrag']],
+    ['stock', 'Bestand (Stk)', ['bestand', 'lagerbestand', 'istbestand', 'bestand stk', 'bestandsmenge', 'lager']],
+    ['ek', 'Einkaufspreis', ['ek', 'ek preis', 'ekpreis', 'einkaufspreis', 'ek netto']],
+    ['vk', 'Verkaufspreis', ['vk', 'vk preis', 'vkpreis', 'verkaufspreis', 'preis']],
+    ['date', 'Verkaufsdatum', ['datum', 'verkaufsdatum', 'belegdatum', 'buchungsdatum']],
+    ['store', 'Filiale', ['filiale', 'filialname', 'filial name', 'mandant', 'geschaeft', 'store']],
+    ['inDate', 'Wareneingang', ['wareneingang', 'eingangsdatum', 'erster eingang', 'we datum', 'lieferdatum', 'eingang']],
+    ['lastSale', 'Letzter Verkauf', ['letzter verkauf', 'letzterverkauf', 'letzter vk', 'letztes vk datum']]
+  ];
+  function normH(s) { return String(s == null ? '' : s).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function toNum(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    var s = String(v == null ? '' : v).trim().replace(/[€\s%]/g, ''); if (!s) return null;
+    if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+    else if (s.indexOf(',') > -1) s = s.replace(/\./g, '').replace(',', '.');
+    var n = Number(s); return isFinite(n) ? n : null;
+  }
+  function toDate(v) {
+    if (v == null || v === '') return null;
+    if (typeof v === 'number') return v > 20000 && v < 80000 ? Math.round((v - 25569) * 864e5) : null;
+    var s = String(v).trim(), m = /^(\d{1,2})\.(\d{1,2})\.(\d{2,4})/.exec(s);
+    if (m) { var y = +m[3]; if (y < 100) y += 2000; return Date.UTC(y, +m[2] - 1, +m[1]); }
+    m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : null;
+  }
+  function sizeSort(a, b) {
+    var L = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL'], x = L.indexOf(a.toUpperCase()), y = L.indexOf(b.toUpperCase());
+    if (x > -1 && y > -1) return x - y;
+    var n = parseFloat(a.replace(',', '.')), k = parseFloat(b.replace(',', '.'));
+    if (isFinite(n) && isFinite(k)) return n - k; return a < b ? -1 : a > b ? 1 : 0;
+  }
+  function parseCSV(text) {
+    text = text.replace(/^﻿/, '');
+    var first = text.split(/\r?\n/, 1)[0] || '', d = ';', most = -1;
+    [';', '\t', ','].forEach(function (c) { var n = first.split(c).length; if (n > most) { most = n; d = c; } });
+    var rows = [], row = [], f = '', q = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += ch; }
+      else if (ch === '"') q = true;
+      else if (ch === d) { row.push(f); f = ''; }
+      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+      else f += ch;
+    }
+    if (f !== '' || row.length) { row.push(f); rows.push(row); }
+    return rows;
+  }
+  function loadXLSX() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    if (!xlsxP) xlsxP = new Promise(function (res, rej) {
+      var s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+      s.onload = function () { if (window.XLSX) res(window.XLSX); else rej(new Error('Excel-Leser fehlt.')); };
+      s.onerror = function () { xlsxP = null; rej(new Error('Der Excel-Leser ließ sich nicht laden. Als CSV exportieren geht immer.')); };
+      document.head.appendChild(s);
+    });
+    return xlsxP;
+  }
+  function aliasHit(h, a) { return h === a || (a.length >= 5 && h.indexOf(a) > -1); }
+  function findHeader(rows) {
+    var all = [], best = 0, bi = 0;
+    FIELDS.forEach(function (f) { f[2].forEach(function (a) { all.push(normH(a)); }); });
+    rows.slice(0, 15).forEach(function (r, i) {
+      var n = r.filter(function (c) { var h = normH(c); return h && all.some(function (a) { return aliasHit(h, a); }); }).length;
+      if (n > best) { best = n; bi = i; }
+    });
+    return bi;
+  }
+  function guessMap(headers) {
+    var hs = headers.map(normH), map = {}, used = {};
+    FIELDS.forEach(function (f) { f[2].some(function (a) { var k = hs.indexOf(normH(a)); if (k > -1 && !used[k]) { map[f[0]] = k; used[k] = 1; return true; } return false; }); });
+    FIELDS.forEach(function (f) {
+      if (map[f[0]] != null) return;
+      f[2].some(function (a) { a = normH(a); if (a.length < 5) return false;
+        for (var k = 0; k < hs.length; k++) if (!used[k] && hs[k].indexOf(a) > -1) { map[f[0]] = k; used[k] = 1; return true; }
+        return false; });
+    });
+    return map;
+  }
+  function cell(r, f) { var i = imp.map[f]; return i == null ? '' : r[i]; }
+  function impMsg(msg, err) { $('#impOut').innerHTML = '<div class="status" data-err="' + (err ? 'true' : 'false') + '">' + esc(msg) + '</div>'; }
+  function readFile(file) {
+    impMsg('Datei wird gelesen …');
+    var isX = /\.xlsx?$/i.test(file.name);
+    file.arrayBuffer().then(function (buf) {
+      if (!isX) { var t; try { t = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { t = new TextDecoder('windows-1252').decode(buf); } return parseCSV(t); }
+      return loadXLSX().then(function (X) { var wb = X.read(buf, { type: 'array' }); return X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' }); });
+    }).then(function (rows) {
+      rows = rows.filter(function (r) { return Array.isArray(r) && r.some(function (c) { return String(c).trim() !== ''; }); });
+      if (rows.length < 2) throw new Error('In der Datei stehen keine Zeilen.');
+      var h = findHeader(rows), headers = rows[h].map(function (c, i) { return String(c).trim() || ('Spalte ' + (i + 1)); });
+      imp = { file: file.name, headers: headers, rows: rows.slice(h + 1), map: guessMap(headers), week: '', stores: null, storeSel: {}, saved: '' };
+      prepImport();
+    }).catch(function (e) { impMsg('Die Datei lässt sich nicht lesen: ' + (e && e.message ? e.message : 'unbekannter Fehler'), true); });
+  }
+  function prepImport() {
+    imp.stores = null; imp.storeSel = {};
+    if (imp.map.store != null) {
+      var seen = {}; imp.rows.forEach(function (r) { var s = String(cell(r, 'store')).trim(); if (s) seen[s] = 1; });
+      imp.stores = Object.keys(seen).sort(); imp.stores.forEach(function (s) { imp.storeSel[s] = !/aquarium/i.test(s); });
+    }
+    var wk = '';
+    if (imp.map.date != null) { var mx = null; imp.rows.forEach(function (r) { var d = toDate(cell(r, 'date')); if (d != null && (mx == null || d > mx)) mx = d; }); if (mx != null) wk = idOfMs(mx); }
+    imp.week = wk || defaultWeek();
+    runImport();
+  }
+  function runImport() {
+    var ok = (imp.map.art != null || imp.map.name != null) && (imp.map.sold != null || imp.map.stock != null);
+    imp.result = ok ? computeWeek() : null;
+    renderImport(ok ? '' : 'Die Spalten für Artikel und Menge habe ich nicht sicher erkannt. Bitte unten zuordnen.', !ok);
+  }
+  function computeWeek() {
+    var ws = isoMonday(imp.week), we = ws + 6 * 864e5, arts = {}, order = [];
+    imp.rows.forEach(function (r) {
+      if (imp.stores) { var st = String(cell(r, 'store')).trim(); if (st && !imp.storeSel[st]) return; }
+      var art = String(cell(r, 'art')).trim(), name = String(cell(r, 'name')).trim(), key = art || name; if (!key) return;
+      var a = arts[key];
+      if (!a) { a = arts[key] = { artNo: art, name: name || art, brand: '', color: '', category: '', sold: 0, revenue: 0, stockBy: {}, sizes: {}, ek: null, vk: null, inDate: null, lastSale: null }; order.push(key); }
+      ['brand', 'color', 'category'].forEach(function (f) { var v = String(cell(r, f)).trim(); if (v && !a[f]) a[f] = v; });
+      var d = imp.map.date != null ? toDate(cell(r, 'date')) : null, inWeek = d == null || (d >= ws && d <= we), sold = toNum(cell(r, 'sold')) || 0;
+      if (inWeek) { a.sold += sold; a.revenue += toNum(cell(r, 'revenue')) || 0; }
+      var size = imp.map.size != null ? String(cell(r, 'size')).trim() : ''; if (size) a.sizes[size] = 1;
+      if (imp.map.stock != null) { var sv = toNum(cell(r, 'stock')); if (sv != null) a.stockBy[String(cell(r, 'store')).trim() + '|' + size] = sv; }
+      var ek = toNum(cell(r, 'ek')); if (ek != null && ek > 0) a.ek = ek;
+      var vk = toNum(cell(r, 'vk')); if (vk != null && vk > 0) a.vk = vk;
+      var ind = toDate(cell(r, 'inDate')); if (ind != null && (a.inDate == null || ind < a.inDate)) a.inDate = ind;
+      var ls = toDate(cell(r, 'lastSale')); if (ls != null && (a.lastSale == null || ls > a.lastSale)) a.lastSale = ls;
+      if (inWeek && d != null && sold > 0 && (a.lastSale == null || d > a.lastSale)) a.lastSale = d;
+    });
+    var list = order.map(function (k) {
+      var a = arts[k], stock = null, sz = {};
+      Object.keys(a.stockBy).forEach(function (sk) { var v = a.stockBy[sk], s = sk.split('|')[1]; stock = (stock || 0) + v; if (s) sz[s] = (sz[s] || 0) + v; });
+      var row = { artNo: a.artNo, name: a.name, brand: a.brand, color: a.color, category: a.category, sold: Math.round(a.sold), stock: stock == null ? null : Math.round(stock) };
+      if (a.revenue) row.revenue = Math.round(a.revenue);
+      var price = a.vk || (a.sold > 0 && a.revenue ? a.revenue / a.sold : null); if (price) row.price = Math.round(price);
+      if (stock != null && a.ek) row.stockValue = Math.round(stock * a.ek);
+      if (stock != null && a.sold + stock > 0) row.sellThrough = Math.round(a.sold / (a.sold + stock) * 100) / 100;
+      var all = Object.keys(a.sizes).sort(sizeSort);
+      if (all.length && imp.map.stock != null) row.sizes = { all: all, available: all.filter(function (s) { return (sz[s] || 0) > 0; }) };
+      if (a.inDate != null) { row.since = fmtD(a.inDate); row._in = a.inDate; }
+      if (a.lastSale != null) row.lastSale = fmtD(a.lastSale);
+      return row;
+    });
+    var best = list.filter(function (r) { return r.sold > 0; }).sort(function (a, b) { return b.sold - a.sold || (b.revenue || 0) - (a.revenue || 0); }).slice(0, 3);
+    best.forEach(function (r) { if (r.stock != null && r.stock <= 3) r.note = 'fast ausverkauft, nachbestellen prüfen'; });
+    var bestIds = best.map(rid), cut = we - 14 * 864e5;
+    var cand = list.filter(function (r) { return r.stock > 0 && bestIds.indexOf(rid(r)) < 0 && !(r._in != null && r._in > cut); });
+    var slow = cand.filter(function (r) { return r.sold <= 1; });
+    if (!slow.length) slow = cand.slice().sort(function (a, b) { return (a.sellThrough || 0) - (b.sellThrough || 0); }).slice(0, 10);
+    var pen = slow.sort(function (a, b) { return (a.stockValue != null && b.stockValue != null) ? b.stockValue - a.stockValue : b.stock - a.stock; }).slice(0, 6);
+    list.forEach(function (r) { delete r._in; });
+    var focus = [], actions = [];
+    best.forEach(function (r) {
+      if (!r.note || focus.length >= 2) return;
+      focus.push(r.name + ': ' + (r.sizes && r.sizes.available.length ? 'nur noch ' + r.sizes.available.join(', ') + ' da' : 'nur noch ' + r.stock + ' Stück da') + ', bei passenden Kunden aktiv anbieten');
+      actions.push(r.name + ' nachbestellen prüfen');
+    });
+    if (pen[0]) { focus.push(pen[0].name + (pen[0].since ? ' liegt seit ' + pen[0].since : ' hat sich kaum verkauft') + ', Kunden aktiv zeigen'); actions.push(pen[0].name + ' sichtbarer platzieren oder als Hidden Gem zeigen'); }
+    if (best[0] && focus.length < 3) focus.push(best[0].name + ' läuft am besten, Größen im Blick behalten');
+    var total = list.reduce(function (s, r) { return s + r.sold; }, 0);
+    var stores = imp.stores ? imp.stores.filter(function (s) { return imp.storeSel[s]; }).join(', ') : '';
+    return { id: imp.week, from: fmtD(ws), to: fmtD(ws + 5 * 864e5), store: (stores || 'Sagmeister der Mann').slice(0, 120), demo: false,
+      source: ('Advarics-Export „' + imp.file + '“').slice(0, 160), updated: fmtD(todayUTC()),
+      bestseller: best, penner: pen, focus: focus.slice(0, 3), actions: actions.slice(0, 3),
+      fazit: 'Automatisch aus dem Export berechnet: ' + list.length + ' Artikel, ' + total + ' Stück verkauft in der ' + weekLabel(imp.week) + '.' + (best[0] ? ' Bester Läufer: ' + best[0].name + ' mit ' + best[0].sold + ' Stück.' : ''),
+      count: list.length };
+  }
+  // 6-Wochen-Regel: gezeigt in Woche S -> pausiert S+1 bis S+6
+  function pickFor(list, hist, weekId) {
+    return (list || []).filter(function (r) {
+      var id = rid(r);
+      return !hist.some(function (h) { var d = wkDiff(weekId, h.week); return d > 0 && d <= 6 && ((h.hot && String(h.hot.id) === id) || (h.radar && String(h.radar.id) === id)); });
+    })[0] || null;
+  }
+  function saveImport() {
+    if (!imp || !imp.result || !adm.code || imp.saving || !S) return;
+    var w = JSON.parse(JSON.stringify(imp.result)); delete w.count;
+    var old = dsh.data || {};
+    var hist = (Array.isArray(old.history) ? old.history : []).filter(function (h) { return h && h.week !== w.id; });
+    var hot = pickFor(w.bestseller, hist, w.id), rad = pickFor(w.penner, hist, w.id);
+    w.penner = w.penner.slice(0, 3); if (rad && !w.penner.some(function (r) { return rid(r) === rid(rad); })) w.penner[2] = rad;
+    if (hot && rad) hist.push({ week: w.id, hot: { id: rid(hot), name: hot.name }, radar: { id: rid(rad), name: rad.name } });
+    hist.sort(function (a, b) { return String(b.week).localeCompare(String(a.week)); });
+    var weeks = (Array.isArray(old.weeks) ? old.weeks : []).filter(function (x) { return x.id !== w.id && !x.demo; });
+    weeks.push(w); weeks.sort(function (a, b) { return String(b.id).localeCompare(String(a.id)); });
+    var adminData = { anfragenCode: old.anfragenCode || '', screen: { week: w.id, hot: hot ? rid(hot) : '', radar: rad ? rid(rad) : '' }, history: hist.slice(0, 40), weeks: weeks.slice(0, 12), requests: null };
+    function teamRow(r) { return { artNo: r.artNo, name: r.name, brand: r.brand, color: r.color, category: r.category, sold: r.sold, stock: r.stock, sizes: r.sizes || null, since: r.since || '', note: r.note || '' }; }
+    var teamData = { id: w.id, from: w.from, to: w.to, demo: false, updated: w.updated, focus: w.focus,
+      bestseller: w.bestseller.map(teamRow), penner: w.penner.map(teamRow), screen: { hot: hot ? rid(hot) : '', radar: rad ? rid(rad) : '' } };
+    function pub(r, sec) {
+      return { id: rid(r), name: r.name, brand: r.brand || '', category: r.category || '', price: r.price != null ? r.price : null,
+        variants: r.sizes ? { label: 'Größe', all: r.sizes.all, available: r.sizes.available } : { label: 'Größe', all: [], available: [] },
+        signal: sec === 'hot' ? { type: 'sold', sold: r.sold, weeks: 1 } : { type: 'none' } };
+    }
+    var screenData = hot && rad ? { meta: { demo: false, updated: weekLabel(w.id) }, hottest: [pub(hot, 'hot')], radar: [pub(rad, 'radar')] } : null;
+    imp.saving = true; renderImport('Wird verschlüsselt und gespeichert …');
+    Promise.all([encFor(adminData), encFor(teamData)]).then(function (enc) {
+      return sbSave('admin', enc[0]).then(function () { return sbSave('team', enc[1]); }).then(function () { return screenData ? sbSave('screen', screenData) : null; });
+    }).then(function () {
+      imp.saving = false; imp.saved = w.id; dsh.data = adminData; dsh.data.requests = old.requests || null; dsh.sel = w.id; team.data = teamData;
+      renderImport(''); renderDash(); loadDash(); load();
+    }, function (e) {
+      imp.saving = false; renderImport((e && e.message) || 'Speichern ging nicht.', true);
+    });
+  }
+  function renderImport(msg, err) {
+    var o = $('#impOut'); if (!imp) { o.innerHTML = ''; return; }
+    var r = imp.result, saved = imp.saved === imp.week, base = isoMonday(defaultWeek()), weeks = [];
+    for (var i = -1; i < 10; i++) weeks.push(idOfMs(base - i * WEEK));
+    if (weeks.indexOf(imp.week) < 0) weeks.unshift(imp.week);
+    var exists = dsh.data && Array.isArray(dsh.data.weeks) && dsh.data.weeks.some(function (x) { return x.id === imp.week && !x.demo; });
+    var h = msg ? '<div class="status" data-err="' + (err ? 'true' : 'false') + '">' + esc(msg) + '</div>' : '';
+    if (saved) h += '<div class="status">' + esc(weekLabel(imp.week)) + ' ist übernommen. Dashboard, Team-Bereich und Screen sind aktualisiert.</div>';
+    h += '<label class="field"><span>Woche</span><select id="impWeek">' + weeks.map(function (id) {
+      return '<option value="' + esc(id) + '"' + (id === imp.week ? ' selected' : '') + '>' + esc(weekLabel(id)) + ' (ab ' + fmtD(isoMonday(id)) + ')</option>'; }).join('') + '</select></label>';
+    if (imp.stores && imp.stores.length) h += '<p style="margin-top:.9rem">Filialen, die mitzählen</p><div class="row">' + imp.stores.map(function (s, k) {
+      return '<label class="chk"><input type="checkbox" data-store="' + k + '"' + (imp.storeSel[s] ? ' checked' : '') + '> ' + esc(s) + '</label>'; }).join('') + '</div>';
+    if (r) h += '<p style="margin-top:.9rem"><strong>' + esc(imp.file) + '</strong>: ' + r.count + ' Artikel erkannt.</p>' +
+      '<p>Läufer: ' + esc(r.bestseller.map(function (x) { return x.name + ' (' + x.sold + ')'; }).join(', ') || 'keine Verkäufe in dieser Woche') + '</p>' +
+      '<p>Penner: ' + esc(r.penner.slice(0, 3).map(function (x) { return x.name; }).join(', ') || 'keine, in der Datei fehlt der Bestand') + '</p>' +
+      (exists && !saved ? '<p>' + esc(weekLabel(imp.week)) + ' gibt es schon und wird ersetzt.</p>' : '');
+    if (r && !saved) h += '<div class="row" style="margin-top:.8rem"><button type="button" class="btn btn--solid" id="impSave"' + (imp.saving ? ' disabled' : '') + '>Übernehmen</button></div>';
+    h += '<details style="margin-top:1rem"' + (r ? '' : ' open') + '><summary>Spalten zuordnen</summary><div class="imp-cols">' + FIELDS.map(function (f) {
+      return '<label class="field"><span>' + esc(f[1]) + '</span><select data-map="' + f[0] + '"><option value="">keine</option>' +
+        imp.headers.map(function (hd, k) { return '<option value="' + k + '"' + (imp.map[f[0]] === k ? ' selected' : '') + '>' + esc(hd) + '</option>'; }).join('') + '</select></label>';
+    }).join('') + '</div></details>';
+    o.innerHTML = h;
+  }
+  function bindImport() {
+    var box = $('#impDrop'), fi = $('#impFile');
+    $('#impPick').addEventListener('click', function () { fi.click(); });
+    fi.addEventListener('change', function () { if (fi.files && fi.files[0]) readFile(fi.files[0]); fi.value = ''; });
+    box.addEventListener('dragover', function (e) { e.preventDefault(); box.setAttribute('data-over', 'true'); });
+    box.addEventListener('dragleave', function (e) { if (!box.contains(e.relatedTarget)) box.removeAttribute('data-over'); });
+    box.addEventListener('drop', function (e) { e.preventDefault(); box.removeAttribute('data-over'); var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) readFile(f); });
+    $('#impOut').addEventListener('change', function (e) {
+      var t = e.target; if (!imp) return; imp.saved = '';
+      if (t.id === 'impWeek') { imp.week = t.value; runImport(); }
+      else if (t.hasAttribute('data-store')) { imp.storeSel[imp.stores[+t.getAttribute('data-store')]] = t.checked; runImport(); }
+      else if (t.hasAttribute('data-map')) { var f = t.getAttribute('data-map'); if (t.value === '') delete imp.map[f]; else imp.map[f] = +t.value; prepImport(); }
+    });
+    $('#impOut').addEventListener('click', function (e) { if (e.target.closest('#impSave')) saveImport(); });
   }
 
   function init() {
@@ -986,7 +1312,7 @@ input, textarea { font: inherit; color: inherit; }
     if (kept) { try { d = normalize(kept); state.source = 'cache'; } catch (e) { d = null; } }
     if (!d) { d = normalize(DEMO); state.source = 'demo'; }
     state.data = d;
-    bind(); bindTeam(); bindDash(); renderChrome(); renderHome(false); tickClock();
+    bind(); bindTeam(); bindDash(); bindImport(); renderChrome(); renderHome(false); tickClock();
     setInterval(tickClock, 30000);
     refreshReqUI();
     if (location.hash === '#praesentation') setMode('presentation', true); else setView('home');

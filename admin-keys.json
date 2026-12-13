@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "pub": {
+    "key_ops": [],
+    "ext": true,
+    "kty": "EC",
+    "x": "P2JL64CQGUpyJ-PrH72qJSKnNneZXHABhaVEdXFPrz0",
+    "y": "rsflycctBfHTSNmKBy_-nNutm6Bq1ojB6ysdPI72ahc",
+    "crv": "P-256"
+  },
+  "users": {
+    "admin": {
+      "salt": "MS2H6A8wwzwhi9pAdw04Wg==",
+      "iv": "Dx1koEoQk+EuKAHT",
+      "iter": 310000,
+      "key": "TG28pZPnPLyyMeDXYFbavcn25c8iXy4sJ07wt52b2QrBhFWZBRwDpIbO14APuqIBPIszb3iPGwONK5/9IfQM8jR5034NZ3Ej8GfY+Y0a9APJHldcWC+NgFY9kQCU/CjgTs7wjv+hJiRc5DMpPP9C2KiHF8Nn8c5FEA6r2cFufPt25Qnf2HxEfEUGv8j2y6v5rNTKNA763ACfVA=="
+    }
+  }
+}

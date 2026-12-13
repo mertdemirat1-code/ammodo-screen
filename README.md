@@ -18,3 +18,9 @@ Kunden-Screen für Tablets und Schaufenster: zeigt jede Woche einen Läufer („
 - `team-keys.json`: pro Login der Schlüssel, geschützt durch das jeweilige Passwort.
 - Neue Woche verschlüsseln (braucht kein Passwort): `node tools/team-crypto.mjs encrypt team-keys.json team.json team.enc.json` (Dashboard: `admin.json admin.enc.json`)
 - Die unverschlüsselten `team.json` und `admin.json` kommen **nie** ins Repository.
+
+## Wöchentlicher Import (admin)
+
+Im Analytics-Dashboard mit **admin** anmelden, dann die CSV/Excel aus Advarics in die Box „Advarics-Export übernehmen“ ziehen. Die Seite rechnet alles im Browser, verschlüsselt Team- und Dashboard-Daten und speichert sie in Supabase (Tabelle `ammodo_daten`). Der Screen liest seine zwei Artikel ebenfalls von dort. `sortiment.json`, `team.enc.json` und `admin.enc.json` sind nur noch Ersatz, falls Supabase nicht erreichbar ist.
+
+- `admin-keys.json` / `admin-secrets.enc.json`: Tresor nur für admin, enthält den Schreibcode für Supabase.
