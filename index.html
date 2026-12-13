@@ -520,10 +520,27 @@ input, textarea { font: inherit; color: inherit; }
     if (state.view === 'browse') renderBrowse(false);
     if (state.settings) renderReqList();
   }
+  /* Anfragen zusätzlich an die Sammelstelle (Supabase) schicken.
+     Erst in einen Postausgang auf dem Gerät, damit bei schlechtem WLAN nichts verloren geht. */
+  var SB_URL = '', SB_KEY = 'sb_publishable_gE14Y4XTGvDb14Cz6lFT5g_TMYfKztQ', SB_STORE = 'sagmeister', sbBusy = false;
+  function sbFlush() {
+    if (!SB_URL || sbBusy) return;
+    var q = store.get('outbox', []); if (!Array.isArray(q) || !q.length) return;
+    sbBusy = true;
+    fetch(SB_URL + '/rest/v1/anfragen', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify(q) })
+      .then(function (r) { if (!r.ok) throw new Error('Status ' + r.status); store.set('outbox', store.get('outbox', []).slice(q.length)); })
+      .catch(function () {}).then(function () { sbBusy = false; });
+  }
+  function sbSend(it, sec) {
+    var q = store.get('outbox', []); if (!Array.isArray(q)) q = [];
+    q.push({ store: SB_STORE, item_id: String(it.id).slice(0, 80), item_name: String(it.name).slice(0, 120), section: sec, created_at: new Date().toISOString() });
+    store.set('outbox', q.slice(-300)); sbFlush();
+  }
   function sendReq() {
     if (state.mode !== 'interactive') return;
     var it = current(state.section); if (recentReq(it.id)) return;
     var a = loadReqs(); a.push({ id: it.id, name: it.name, t: Date.now(), done: false }); store.set('requests', a);
+    sbSend(it, state.section);
     refreshReqUI(); bumpIdle();
   }
   function isSaved(id) { var m = store.get('saved', {}); return !!(m[id] && m[id].count > 0); }
@@ -900,7 +917,7 @@ input, textarea { font: inherit; color: inherit; }
       '<div class="grid2"><div class="panel"><h2>Top Läufer</h2>' + dRank(w.bestseller, 'hot', hotId) + '</div>' +
         '<div class="panel"><h2>Top Penner · Hidden-Gem-Kandidaten</h2>' + dRank(w.penner, 'radar', radId) + '</div></div>' +
       '<div class="grid2"><div class="panel"><h2>Anprobe-Anfragen</h2>' +
-        (req ? '<span class="big">' + reqTotal + '</span><p>Anfragen über die Tablets in dieser Woche</p>' +
+        (req ? '<span class="big">' + reqTotal + '</span><p>Anfragen über die Tablets in den letzten 7 Tagen</p>' +
           (req.length ? '<ol class="trank" style="margin-top:1rem">' + req.slice(0, 6).map(function (r) {
             return '<li><span class="t-name">' + esc(r.name) + '</span><span class="t-val">' + Math.round(num(r.count)) + '×</span></li>'; }).join('') + '</ol>' : '')
           : '<p>Noch keine Anfragen gemeldet.</p>') + '</div>' +
@@ -914,7 +931,15 @@ input, textarea { font: inherit; color: inherit; }
   }
   function loadDash() {
     if (!team.key) return Promise.resolve();
-    return readTeam(team.key, 'admin.enc.json').then(function (d) { dsh.data = d; if (dsh.open) renderDash(); })
+    return readTeam(team.key, 'admin.enc.json').then(function (d) {
+      dsh.data = d; if (dsh.open) renderDash();
+      if (!SB_URL || !d.anfragenCode) return;
+      return fetch(SB_URL + '/rest/v1/rpc/anfragen_zaehlen', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: d.anfragenCode, seit: new Date(Date.now() - 7 * 864e5).toISOString() }) })
+        .then(function (r) { if (!r.ok) throw new Error('Status ' + r.status); return r.json(); })
+        .then(function (rows) { d.requests = (rows || []).map(function (x) { return { name: x.item_name, count: x.anzahl }; }); if (dsh.open) renderDash(); })
+        .catch(function () {});
+    })
       .catch(function () { if (!dsh.data) { dMsg('Die Daten ließen sich nicht laden. Bitte später nochmal versuchen.', true); dShowLogin(); } });
   }
   function openDash() {
@@ -967,7 +992,7 @@ input, textarea { font: inherit; color: inherit; }
     if (location.hash === '#praesentation') setMode('presentation', true); else setView('home');
     if (location.hash === '#team') openTeam();
     if (location.hash === '#dashboard') openDash();
-    load(); setInterval(load, 600000);
+    load(); setInterval(function () { load(); sbFlush(); }, 600000); sbFlush();
     var boot = $('#boot');
     setTimeout(function () { boot.setAttribute('data-settle', 'true'); }, 60);
     setTimeout(function () { boot.setAttribute('data-done', 'true'); }, 850);
