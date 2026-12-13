@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "pub": {
+    "key_ops": [],
+    "ext": true,
+    "kty": "EC",
+    "x": "E4X64kyoLmkx1GHLD7dnb0KMlORerMTF63tiKGAhfRQ",
+    "y": "n9UhhIW3_stEakDmRk1vkHRokKaR2SjuUaMG8qU82No",
+    "crv": "P-256"
+  },
+  "users": {
+    "admin": {
+      "salt": "O3J6FlgCcQd9NQrtQusklQ==",
+      "iv": "9P26TKntGYS+JQRB",
+      "iter": 310000,
+      "key": "x1DJe5VuQAnRAk5KjZsgMRYsayqstJsd7uLKmeGZmKaXgJO3z445LPbjMcHbq6aHeW08Hpn1NcAeyfM7Flgk2Yf+PpPrb2Hzzut5lQCdqBnh98Giqyj5YTk+NPAuHiyHo6S6/NedfZ1zL7t64t7X4Ox0V/wKWU2ue64tRky6eubYPUJjQHpCIw7lQJqa640OUWNpli8Zh6+sDQ=="
+    },
+    "team": {
+      "salt": "tnJ5BEBj2xgGe4yulSkSxw==",
+      "iv": "kc1xZjnWl1jXfhut",
+      "iter": 310000,
+      "key": "J3QVC+nZgaib9Z09cXvzsfr4pcNLb9mdFKxDfRvyatS12ZViHP0YN3EbbYWqTtxBDRJNn0ArvzWN0qIxtQLSsiCynyxIa+CpoM0LJHlIC17U2lRaeK0LPKhLSOWxdEuFatiqnvpLr9gJGwUy0OlHLykmZoZS0UrjUKh783Q1/hdB4EdkKJurBFwEBy2/lgWqoiRW/SnCh8BQQw=="
+    }
+  }
+}

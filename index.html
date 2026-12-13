@@ -164,6 +164,40 @@ input, textarea { font: inherit; color: inherit; }
 .status { margin-top: .7rem; padding: .7em .9em; background: var(--off); border-left: 2px solid var(--ink); font-size: clamp(14px, .9rem, 18px); line-height: 1.4; }
 .status[data-err="true"] { background: var(--line); }
 .tops { margin: .3rem 0 0; padding-left: 1.3rem; font-size: clamp(14px, .9rem, 18px); color: var(--dark); }
+/* Team-Bereich (verschlüsselt, mit Anmeldung) */
+.team { position: fixed; inset: 0; z-index: 45; background: var(--off); overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.team-in { max-width: 72rem; margin: 0 auto; padding: clamp(1rem, 3vw, 2.4rem); }
+.team-top { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.2rem; padding-bottom: 1.2rem; border-bottom: 1px solid var(--line); }
+.team-top .spacer { margin-left: auto; }
+.team h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1; margin: 1.4rem 0 .3rem; }
+.t-sub { color: var(--dark); margin: 0; }
+.login { max-width: 26rem; margin-top: 1rem; }
+.login p { color: var(--dark); line-height: 1.5; }
+.field input[type="password"], .field input[type="text"] { font-size: 16px; }
+.chk { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; margin-top: .6rem; color: var(--dark); }
+.chk input { width: 20px; height: 20px; accent-color: var(--ink); }
+.grid2 { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); grid-template-columns: 1fr 1fr; margin-top: 1.6rem; }
+.grid1 { grid-template-columns: 1fr; }
+.panel { background: var(--paper); padding: clamp(1rem, 2.4vw, 1.8rem); min-width: 0; }
+.panel h2 { font-size: clamp(14px, .86rem, 18px); font-weight: 500; letter-spacing: .09em; text-transform: uppercase; color: var(--mid); margin: 0 0 1rem; }
+.panel p { color: var(--dark); margin: .3em 0; }
+.panel--focus { background: var(--ink); color: var(--off); }
+.focus { margin: 0; padding: 0; list-style: none; counter-reset: f; }
+.focus li { counter-increment: f; display: grid; grid-template-columns: 2.2rem 1fr; gap: .8rem; padding: .7rem 0; border-top: 1px solid var(--dark); font-size: clamp(1.05rem, 2.2vmin, 1.4rem); line-height: 1.35; }
+.focus li:first-child { border-top: 0; padding-top: 0; }
+.focus li::before { content: counter(f); color: var(--mid); font-variant-numeric: tabular-nums; }
+.trank { list-style: none; margin: 0; padding: 0; }
+.trank li { display: grid; grid-template-columns: 1fr auto; gap: .35rem .8rem; padding: 1rem 0; border-top: 1px solid var(--line); align-items: baseline; }
+.trank li:first-child { border-top: 0; padding-top: 0; }
+.t-name { font-family: var(--serif); font-size: clamp(1.3rem, 2.8vmin, 1.8rem); line-height: 1.1; }
+.t-val { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.t-meta, .trank .vars { grid-column: 1 / -1; }
+.t-meta { font-size: clamp(13px, .84rem, 17px); color: var(--dark); }
+.vars--s { gap: .3rem; margin-top: .25rem; }
+.vars--s li { min-height: 34px; min-width: 2.6em; font-size: clamp(13px, .84rem, 16px); }
+.tag { display: inline-block; font-family: var(--sans); border: 1px solid var(--ink); background: var(--ink); color: var(--paper); padding: .1em .45em; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; margin-left: .5em; vertical-align: .2em; }
+.src { font-size: 12px; color: var(--mid); margin-top: 1rem; }
+@media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
 .boot { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: var(--off); transition: opacity .45s var(--ease); }
 .boot[data-done="true"] { opacity: 0; pointer-events: none; }
 .boot .mark { font-size: clamp(1.4rem, 4vmin, 2.2rem); }
@@ -278,6 +312,7 @@ input, textarea { font: inherit; color: inherit; }
     <div class="row">
       <button type="button" class="btn btn--solid" id="btnPresent">Präsentation starten</button>
       <button type="button" class="btn" id="btnFull">Vollbild</button>
+      <button type="button" class="btn" id="btnTeam">Team-Bereich</button>
     </div>
     <p>Die Präsentation blendet alle Bedienelemente aus und wechselt von selbst. Beenden: dreimal schnell oben rechts tippen oder Esc. Die Adresse mit <span class="num">#praesentation</span> am Ende startet direkt so.</p>
     <label class="field"><span>Wechselzeit: <span class="num" id="ivVal"></span> Sekunden</span><input type="range" id="iv" min="8" max="60" step="2"></label>
@@ -293,6 +328,34 @@ input, textarea { font: inherit; color: inherit; }
     <div class="row" style="margin-top:2rem"><button type="button" class="btn" id="btnSetClose">Schließen</button></div>
   </div>
 </div>
+
+<section class="team" id="team" hidden aria-labelledby="teamTitle">
+  <div class="team-in">
+    <div class="team-top">
+      <span class="mark" aria-label="Ammodo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="1" width="12" height="11"/><rect class="slab-b" x="8" y="13" width="12" height="10"/></svg><span class="mark-name">AMMODO</span></span>
+      <span class="label">Team</span>
+      <span class="spacer"></span>
+      <span class="label flag" id="tFlag" hidden>Demodaten</span>
+      <span class="label" id="tDate"></span>
+      <button type="button" class="btn" id="teamOut" hidden>Abmelden</button>
+      <button type="button" class="btn" id="teamBack">Zurück</button>
+    </div>
+    <form class="login" id="login" hidden novalidate>
+      <h1 id="teamTitle">Team-Bereich</h1>
+      <p>Nur für das Personal. Bitte mit Name und Passwort anmelden.</p>
+      <label class="field"><span>Name</span><input type="text" id="lgName" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <label class="field"><span>Passwort</span><input type="password" id="lgPw" autocomplete="current-password"></label>
+      <label class="chk"><input type="checkbox" id="lgKeep"> Auf diesem Gerät angemeldet bleiben</label>
+      <div class="row" style="margin-top:1rem"><button type="submit" class="btn btn--solid" id="lgGo">Anmelden</button></div>
+      <div class="status" id="lgMsg" data-err="false" hidden></div>
+    </form>
+    <div id="teamView" hidden>
+      <h1>Diese Woche im Laden</h1>
+      <p class="t-sub" id="teamSub"></p>
+      <div id="teamBody"></div>
+    </div>
+  </div>
+</section>
 
 <div class="boot" id="boot">
   <span class="mark" aria-hidden="true">
@@ -629,6 +692,112 @@ input, textarea { font: inherit; color: inherit; }
     document.addEventListener('visibilitychange', function () { if (!document.hidden) { if (state.mode === 'presentation') keepAwake(); load(); } });
   }
 
+  /* ---- Team-Bereich ----
+     team.enc.json ist verschlüsselt. team-keys.json enthält pro Login (Name) den Schlüssel,
+     der nur mit dem richtigen Passwort aufgeht. Ohne Passwort ist nichts lesbar. */
+  var team = { open: false, key: null, data: null, t: null };
+  var S = window.crypto && window.crypto.subtle, EC = { name: 'ECDH', namedCurve: 'P-256' };
+  function ub(x) { var s = atob(x), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+  function getJSON(u) { return fetch(u + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('Status ' + r.status); return r.json(); }); }
+  function unlock(name, pw) {
+    return getJSON('team-keys.json').then(function (keys) {
+      var u = keys.users && keys.users[String(name).trim().toLowerCase()];
+      if (!u) throw new Error('bad');
+      return S.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey'])
+        .then(function (base) { return S.deriveKey({ name: 'PBKDF2', salt: ub(u.salt), iterations: u.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); })
+        .then(function (k) { return S.decrypt({ name: 'AES-GCM', iv: ub(u.iv) }, k, ub(u.key)); })
+        .catch(function () { throw new Error('bad'); })
+        .then(function (p8) { return S.importKey('pkcs8', p8, EC, true, ['deriveKey']); });
+    });
+  }
+  function readTeam(priv) {
+    return getJSON('team.enc.json').then(function (enc) {
+      return S.importKey('jwk', enc.epk, EC, false, [])
+        .then(function (epk) { return S.deriveKey({ name: 'ECDH', public: epk }, priv, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); })
+        .then(function (k) { return S.decrypt({ name: 'AES-GCM', iv: ub(enc.iv) }, k, ub(enc.ct)); })
+        .then(function (buf) { return JSON.parse(new TextDecoder().decode(buf)); });
+    });
+  }
+  function lgMsg(msg, err) { var m = $('#lgMsg'); m.hidden = !msg; m.textContent = msg || ''; m.setAttribute('data-err', err ? 'true' : 'false'); }
+  function showLogin() {
+    $('#login').hidden = false; $('#teamView').hidden = true; $('#teamOut').hidden = true; $('#tFlag').hidden = true;
+    if (!S) lgMsg('Dieses Gerät kann die Daten nicht entschlüsseln. Bitte die Seite über https öffnen.', true);
+    setTimeout(function () { $('#lgName').focus({ preventScroll: true }); }, 50);
+  }
+  function sizesHTML(r) {
+    var s = r.sizes; if (!s || !Array.isArray(s.all) || !s.all.length) return '';
+    var av = (s.available || []).map(String);
+    return '<ul class="vars vars--s">' + s.all.map(function (v) { v = String(v); var on = av.indexOf(v) > -1;
+      return '<li class="' + (on ? '' : 'out') + '">' + esc(v) + (on ? '' : '<span class="sr"> nicht mehr da</span>') + '</li>'; }).join('') + '</ul>';
+  }
+  function lowStock(r) {
+    var n = r.stock != null && r.stock !== '' && isFinite(Number(r.stock)) ? Number(r.stock) : null, s = r.sizes;
+    return (n != null && n <= 3) || !!(s && Array.isArray(s.all) && Array.isArray(s.available) && s.all.length > 2 && s.available.length <= 2);
+  }
+  function teamList(rows, kind, cur) {
+    if (!Array.isArray(rows) || !rows.length) return '<p>Nichts eingetragen.</p>';
+    return '<ol class="trank">' + rows.map(function (r) {
+      var id = String(r.artNo || r.name), tag = id === cur.hot ? '<span class="tag">Auf dem Screen</span>' : id === cur.radar ? '<span class="tag">Hidden Gem der Woche</span>' : '';
+      var val = kind === 'hot' ? Math.round(num(r.sold)) + '× verkauft' : kind === 'low' ? (r.stock != null ? 'noch ' + Math.round(num(r.stock)) + ' Stk' : '') : (r.since ? 'liegt seit ' + r.since : '');
+      var meta = [r.brand, r.color, r.category].filter(Boolean).join('  ·  ') + (r.note ? '  —  ' + r.note : '');
+      return '<li><span class="t-name">' + esc(r.name) + tag + '</span><span class="t-val">' + esc(val) + '</span><span class="t-meta">' + esc(meta) + '</span>' + sizesHTML(r) + '</li>';
+    }).join('') + '</ol>';
+  }
+  function weekLabel(id) { var m = /W(\d+)$/.exec(String(id || '')); return m ? 'KW ' + Number(m[1]) : ''; }
+  function renderTeam() {
+    var w = team.data; if (!w) return;
+    $('#login').hidden = true; $('#teamView').hidden = false; $('#teamOut').hidden = false;
+    $('#tFlag').hidden = !w.demo;
+    $('#tDate').textContent = new Date().toLocaleDateString('de-AT', { weekday: 'long', day: 'numeric', month: 'long' });
+    $('#teamSub').textContent = 'Auswertung der ' + weekLabel(w.id) + (w.from && w.to ? ' (' + w.from + ' bis ' + w.to + ')' : '');
+    var cur = { hot: w.screen && w.screen.hot ? String(w.screen.hot) : '', radar: w.screen && w.screen.radar ? String(w.screen.radar) : '' };
+    var focus = Array.isArray(w.focus) ? w.focus : [], low = (w.bestseller || []).concat(w.penner || []).filter(lowStock);
+    $('#teamBody').innerHTML =
+      (focus.length ? '<div class="grid2 grid1"><div class="panel panel--focus"><h2>Fokus der Woche</h2><ol class="focus">' + focus.slice(0, 3).map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ol></div></div>' : '') +
+      '<div class="grid2"><div class="panel"><h2>Was läuft</h2>' + teamList(w.bestseller, 'hot', cur) + '</div>' +
+      '<div class="panel"><h2>Was liegt · bitte zeigen</h2>' + teamList(w.penner, 'radar', cur) + '</div></div>' +
+      '<div class="grid2 grid1"><div class="panel"><h2>Fast weg · letzte Größen</h2>' + (low.length ? teamList(low, 'low', cur) : '<p>Gerade ist nichts knapp.</p>') + '</div></div>' +
+      '<p class="src">Durchgestrichene Größen sind nicht mehr da. Stand: ' + esc(w.updated || weekLabel(w.id)) + '.</p>';
+  }
+  function loadTeam() {
+    if (!team.key) return Promise.resolve();
+    return readTeam(team.key).then(function (d) { team.data = d; if (team.open) renderTeam(); })
+      .catch(function () { if (!team.data) { lgMsg('Die Team-Daten ließen sich nicht laden. Bitte später nochmal versuchen.', true); showLogin(); } });
+  }
+  function openTeam() {
+    team.open = true; $('#team').hidden = false; closeSettings(); closeDetail();
+    if (location.hash !== '#team') { try { location.hash = 'team'; } catch (e) {} }
+    clearInterval(team.t); team.t = setInterval(loadTeam, 600000);
+    if (team.data) { renderTeam(); loadTeam(); return; }
+    var kept = store.get('teamkey', null);
+    if (kept && S) {
+      S.importKey('jwk', kept, EC, true, ['deriveKey']).then(function (k) { team.key = k; return loadTeam(); }, function () { store.set('teamkey', null); showLogin(); });
+    } else showLogin();
+  }
+  function closeTeam() {
+    team.open = false; $('#team').hidden = true; clearInterval(team.t);
+    if (location.hash === '#team') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+  }
+  function bindTeam() {
+    $('#btnTeam').addEventListener('click', openTeam);
+    $('#teamBack').addEventListener('click', function () { closeTeam(); setView('home'); });
+    $('#teamOut').addEventListener('click', function () { store.set('teamkey', null); team.key = null; team.data = null; $('#lgPw').value = ''; lgMsg(''); showLogin(); });
+    $('#login').addEventListener('submit', function (e) {
+      e.preventDefault(); if (!S) return;
+      var name = $('#lgName').value, pw = $('#lgPw').value;
+      if (!name.trim() || !pw) { lgMsg('Bitte Name und Passwort eingeben.', true); return; }
+      $('#lgGo').disabled = true; lgMsg('Wird geprüft …');
+      unlock(name, pw).then(function (k) {
+        team.key = k; $('#lgPw').value = '';
+        if ($('#lgKeep').checked) return S.exportKey('jwk', k).then(function (j) { store.set('teamkey', j); });
+      }).then(function () { lgMsg(''); return loadTeam(); })
+        .catch(function (err) { lgMsg(err && err.message === 'bad' ? 'Name oder Passwort stimmt nicht.' : 'Anmelden ging gerade nicht. Bitte nochmal versuchen.', true); })
+        .then(function () { $('#lgGo').disabled = false; });
+    });
+    window.addEventListener('hashchange', function () { if (location.hash === '#team') { if (!team.open) openTeam(); } else if (team.open) closeTeam(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && team.open) closeTeam(); });
+  }
+
   function init() {
     state.interval = Math.max(8, Math.min(60, Math.round(num(store.get('interval', 18), 18))));
     state.limit = Math.max(1, Math.min(5, Math.round(num(store.get('limit', 1), 1))));
@@ -637,10 +806,11 @@ input, textarea { font: inherit; color: inherit; }
     if (kept) { try { d = normalize(kept); state.source = 'cache'; } catch (e) { d = null; } }
     if (!d) { d = normalize(DEMO); state.source = 'demo'; }
     state.data = d;
-    bind(); renderChrome(); renderHome(false); tickClock();
+    bind(); bindTeam(); renderChrome(); renderHome(false); tickClock();
     setInterval(tickClock, 30000);
     refreshReqUI();
     if (location.hash === '#praesentation') setMode('presentation', true); else setView('home');
+    if (location.hash === '#team') openTeam();
     load(); setInterval(load, 600000);
     var boot = $('#boot');
     setTimeout(function () { boot.setAttribute('data-settle', 'true'); }, 60);
