@@ -1,0 +1,34 @@
+{
+  "meta": { "demo": true, "updated": "KW 49" },
+  "hottest": [
+    {
+      "id": "D-1001",
+      "name": "Rollkragen 12",
+      "brand": "Atelier Nord",
+      "category": "Strick",
+      "price": 390,
+      "image": "",
+      "lead": "Zweifädig gestrickt, deshalb hält der Kragen seine Form.",
+      "story": "Zwei dünne Fäden Kaschmir laufen beim Stricken parallel. Das Gestrick wird dadurch dichter, und der Kragen fällt nach dem Tragen wieder in seine Form zurück.",
+      "specs": [["Material", "100 % Kaschmir, zweifädig"], ["Pflege", "Handwäsche, liegend trocknen"]],
+      "variants": { "label": "Größe", "all": ["46", "48", "50", "52", "54"], "available": ["48", "52"] },
+      "signal": { "type": "sold", "sold": 11, "weeks": 1 }
+    }
+  ],
+  "radar": [
+    {
+      "id": "D-2001",
+      "name": "Overshirt Vel",
+      "brand": "Atelier Nord",
+      "category": "Overshirt",
+      "price": 520,
+      "shape": "overshirt",
+      "image": "",
+      "lead": "Trägt sich wie ein Hemd, hält Wind ab wie eine leichte Jacke.",
+      "story": "Veloursleder, ungefüttert bis auf die Ärmel. Im Laden hängt es bei den Jacken, dort wirkt es zu dünn, und bei den Hemden wäre es zu dick. Deshalb sieht es kaum jemand.",
+      "specs": [["Material", "Veloursleder, Ziege"], ["Futter", "Nur in den Ärmeln"]],
+      "variants": { "label": "Größe", "all": ["46", "48", "50", "52", "54"], "available": ["46", "48", "50", "52", "54"] },
+      "signal": { "type": "none" }
+    }
+  ]
+}
