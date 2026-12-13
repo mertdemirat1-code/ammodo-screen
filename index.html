@@ -197,7 +197,26 @@ input, textarea { font: inherit; color: inherit; }
 .vars--s li { min-height: 34px; min-width: 2.6em; font-size: clamp(13px, .84rem, 16px); }
 .tag { display: inline-block; font-family: var(--sans); border: 1px solid var(--ink); background: var(--ink); color: var(--paper); padding: .1em .45em; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; margin-left: .5em; vertical-align: .2em; }
 .src { font-size: 12px; color: var(--mid); margin-top: 1rem; }
-@media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+.wk-sel { min-height: 44px; padding: 0 .8rem; border: 1px solid var(--ink); background: var(--paper); font: inherit; }
+.rank { list-style: none; margin: 0; padding: 0; }
+.rank li { display: grid; grid-template-columns: 1.6rem 1fr auto; gap: .25rem .8rem; padding: .9rem 0; border-top: 1px solid var(--line); align-items: baseline; }
+.rank li:first-child { border-top: 0; padding-top: 0; }
+.rk-n { color: var(--mid); font-variant-numeric: tabular-nums; }
+.rank .t-meta, .meter { grid-column: 2 / -1; }
+.meter { height: 4px; background: var(--line); margin-top: .2rem; }
+.meter i { display: block; height: 100%; background: var(--ink); border-radius: 0 2px 2px 0; }
+.picks { display: grid; gap: 1px; background: var(--line); grid-template-columns: 1fr 1fr; border: 1px solid var(--line); }
+.pick { background: var(--paper); padding: 1.1rem; }
+.pick--hot { background: var(--ink); color: var(--off); }
+.pick--hot .label, .pick--hot .pk-meta { color: var(--mid); }
+.pk-name { display: block; font-family: var(--serif); font-size: clamp(1.3rem, 2.8vmin, 1.9rem); line-height: 1.05; margin: .5rem 0 .2rem; }
+.pk-meta { font-size: clamp(13px, .84rem, 17px); color: var(--dark); }
+.acts { margin: .3rem 0 0; padding-left: 1.2rem; color: var(--dark); line-height: 1.5; }
+.hist { width: 100%; border-collapse: collapse; font-size: clamp(13px, .86rem, 17px); }
+.hist th, .hist td { text-align: left; padding: .6em .6em .6em 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.hist th { font-weight: 500; color: var(--mid); letter-spacing: .06em; text-transform: uppercase; font-size: 12px; }
+.big { font-size: clamp(2rem, 5vmin, 3rem); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+@media (max-width: 860px) { .grid2, .picks { grid-template-columns: 1fr; } }
 .boot { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: var(--off); transition: opacity .45s var(--ease); }
 .boot[data-done="true"] { opacity: 0; pointer-events: none; }
 .boot .mark { font-size: clamp(1.4rem, 4vmin, 2.2rem); }
@@ -313,6 +332,7 @@ input, textarea { font: inherit; color: inherit; }
       <button type="button" class="btn btn--solid" id="btnPresent">Präsentation starten</button>
       <button type="button" class="btn" id="btnFull">Vollbild</button>
       <button type="button" class="btn" id="btnTeam">Team-Bereich</button>
+      <button type="button" class="btn" id="btnDash">Analytics</button>
     </div>
     <p>Die Präsentation blendet alle Bedienelemente aus und wechselt von selbst. Beenden: dreimal schnell oben rechts tippen oder Esc. Die Adresse mit <span class="num">#praesentation</span> am Ende startet direkt so.</p>
     <label class="field"><span>Wechselzeit: <span class="num" id="ivVal"></span> Sekunden</span><input type="range" id="iv" min="8" max="60" step="2"></label>
@@ -353,6 +373,34 @@ input, textarea { font: inherit; color: inherit; }
       <h1>Diese Woche im Laden</h1>
       <p class="t-sub" id="teamSub"></p>
       <div id="teamBody"></div>
+    </div>
+  </div>
+</section>
+
+<section class="team" id="dash" hidden aria-labelledby="dashTitle">
+  <div class="team-in">
+    <div class="team-top">
+      <span class="mark" aria-label="Ammodo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="1" width="12" height="11"/><rect class="slab-b" x="8" y="13" width="12" height="10"/></svg><span class="mark-name">AMMODO</span></span>
+      <span class="label">Analytics</span>
+      <span class="spacer"></span>
+      <span class="label flag" id="dFlag" hidden>Demodaten</span>
+      <select class="wk-sel" id="wkSel" aria-label="Woche wählen" hidden></select>
+      <button type="button" class="btn" id="dashOut" hidden>Abmelden</button>
+      <button type="button" class="btn" id="dashBack">Zurück</button>
+    </div>
+    <form class="login" id="dlogin" hidden novalidate>
+      <h1 id="dashTitle">Analytics</h1>
+      <p>Nur für die Geschäftsführung. Bitte mit Name und Passwort anmelden.</p>
+      <label class="field"><span>Name</span><input type="text" id="dName" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <label class="field"><span>Passwort</span><input type="password" id="dPw" autocomplete="current-password"></label>
+      <label class="chk"><input type="checkbox" id="dKeep"> Auf diesem Gerät angemeldet bleiben</label>
+      <div class="row" style="margin-top:1rem"><button type="submit" class="btn btn--solid" id="dGo">Anmelden</button></div>
+      <div class="status" id="dMsg" data-err="false" hidden></div>
+    </form>
+    <div id="dashView" hidden>
+      <h1>Läufer &amp; Hidden Gems</h1>
+      <p class="t-sub" id="dashSub"></p>
+      <div id="dashBody"></div>
     </div>
   </div>
 </section>
@@ -699,8 +747,8 @@ input, textarea { font: inherit; color: inherit; }
   var S = window.crypto && window.crypto.subtle, EC = { name: 'ECDH', namedCurve: 'P-256' };
   function ub(x) { var s = atob(x), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
   function getJSON(u) { return fetch(u + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('Status ' + r.status); return r.json(); }); }
-  function unlock(name, pw) {
-    return getJSON('team-keys.json').then(function (keys) {
+  function unlock(name, pw, file) {
+    return getJSON(file || 'team-keys.json').then(function (keys) {
       var u = keys.users && keys.users[String(name).trim().toLowerCase()];
       if (!u) throw new Error('bad');
       return S.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey'])
@@ -710,8 +758,8 @@ input, textarea { font: inherit; color: inherit; }
         .then(function (p8) { return S.importKey('pkcs8', p8, EC, true, ['deriveKey']); });
     });
   }
-  function readTeam(priv) {
-    return getJSON('team.enc.json').then(function (enc) {
+  function readTeam(priv, file) {
+    return getJSON(file || 'team.enc.json').then(function (enc) {
       return S.importKey('jwk', enc.epk, EC, false, [])
         .then(function (epk) { return S.deriveKey({ name: 'ECDH', public: epk }, priv, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); })
         .then(function (k) { return S.decrypt({ name: 'AES-GCM', iv: ub(enc.iv) }, k, ub(enc.ct)); })
@@ -781,7 +829,7 @@ input, textarea { font: inherit; color: inherit; }
   function bindTeam() {
     $('#btnTeam').addEventListener('click', openTeam);
     $('#teamBack').addEventListener('click', function () { closeTeam(); setView('home'); });
-    $('#teamOut').addEventListener('click', function () { store.set('teamkey', null); team.key = null; team.data = null; $('#lgPw').value = ''; lgMsg(''); showLogin(); });
+    $('#teamOut').addEventListener('click', function () { signOut(); showLogin(); });
     $('#login').addEventListener('submit', function (e) {
       e.preventDefault(); if (!S) return;
       var name = $('#lgName').value, pw = $('#lgPw').value;
@@ -798,6 +846,113 @@ input, textarea { font: inherit; color: inherit; }
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && team.open) closeTeam(); });
   }
 
+  /* ---- Analytics-Dashboard: admin.enc.json, gleicher Schlüssel und Login wie der Team-Bereich ---- */
+  var dsh = { open: false, data: null, sel: '', t: null };
+  function eur(v) { return v == null || v === '' || !isFinite(Number(v)) ? '' : euro.format(Number(v)); }
+  function pct(v) { if (v == null || v === '' || !isFinite(Number(v))) return ''; var n = Number(v); if (n <= 1) n *= 100; return Math.round(n) + ' %'; }
+  function dMsg(msg, err) { var m = $('#dMsg'); m.hidden = !msg; m.textContent = msg || ''; m.setAttribute('data-err', err ? 'true' : 'false'); }
+  function dShowLogin() {
+    $('#dlogin').hidden = false; $('#dashView').hidden = true; $('#dashOut').hidden = true; $('#wkSel').hidden = true; $('#dFlag').hidden = true;
+    if (!S) dMsg('Dieses Gerät kann die Daten nicht entschlüsseln. Bitte die Seite über https öffnen.', true);
+    setTimeout(function () { $('#dName').focus({ preventScroll: true }); }, 50);
+  }
+  function rid(r) { return String(r.artNo || r.name); }
+  function dRank(rows, sec, pickId) {
+    if (!Array.isArray(rows) || !rows.length) return '<p>Keine Einträge für diese Woche.</p>';
+    var key = sec === 'hot' ? 'sold' : 'stock', max = Math.max.apply(null, rows.map(function (r) { return num(r[key]); }).concat([1]));
+    return '<ol class="rank">' + rows.map(function (r, i) {
+      var tag = rid(r) === pickId ? '<span class="tag">' + (sec === 'hot' ? 'Läufer der Woche' : 'Hidden Gem') + '</span>' : '';
+      var meta = sec === 'hot'
+        ? [r.brand, r.color, r.artNo ? 'Art. ' + r.artNo : '', eur(r.revenue) && 'Umsatz ' + eur(r.revenue), r.stock != null ? 'Rest ' + r.stock + ' Stk' : '', pct(r.sellThrough) && 'Abverkauf ' + pct(r.sellThrough), r.note]
+        : [r.brand, r.color, r.artNo ? 'Art. ' + r.artNo : '', eur(r.stockValue) && 'Lagerwert ' + eur(r.stockValue), r.since ? 'liegt seit ' + r.since : '', r.lastSale ? 'letzter Verkauf ' + r.lastSale : '', r.note];
+      var val = sec === 'hot' ? Math.round(num(r.sold)) + ' verkauft' : Math.round(num(r.stock)) + ' Stk Bestand';
+      return '<li><span class="rk-n">' + (i + 1) + '</span><span class="t-name">' + esc(r.name) + tag + '</span><span class="t-val">' + esc(val) + '</span>' +
+        '<span class="meter" aria-hidden="true"><i style="width:' + Math.round(num(r[key]) / max * 100) + '%"></i></span>' +
+        '<span class="t-meta">' + esc(meta.filter(Boolean).join('  ·  ')) + '</span></li>';
+    }).join('') + '</ol>';
+  }
+  function renderDash() {
+    var d = dsh.data; if (!d) return;
+    var weeks = (Array.isArray(d.weeks) ? d.weeks : []).slice().sort(function (a, b) { return String(b.id).localeCompare(String(a.id)); });
+    $('#dlogin').hidden = true; $('#dashView').hidden = false; $('#dashOut').hidden = false;
+    if (!weeks.length) { $('#dashSub').textContent = ''; $('#dashBody').innerHTML = '<div class="grid2 grid1"><div class="panel"><p>Noch keine Woche eingetragen.</p></div></div>'; return; }
+    if (!weeks.some(function (w) { return w.id === dsh.sel; })) dsh.sel = weeks[0].id;
+    var sel = $('#wkSel'); sel.hidden = weeks.length < 2;
+    sel.innerHTML = weeks.map(function (w) { return '<option value="' + esc(w.id) + '"' + (w.id === dsh.sel ? ' selected' : '') + '>' + esc(weekLabel(w.id)) + '</option>'; }).join('');
+    var w = weeks.filter(function (x) { return x.id === dsh.sel; })[0];
+    $('#dFlag').hidden = !w.demo;
+    $('#dashSub').textContent = [weekLabel(w.id) + (w.from && w.to ? ' (' + w.from + ' bis ' + w.to + ')' : ''), w.store || ''].filter(Boolean).join('  ·  ');
+    var h = (Array.isArray(d.history) ? d.history : []).filter(function (x) { return x.week === w.id; })[0] || {};
+    var hotId = h.hot ? String(h.hot.id) : '', radId = h.radar ? String(h.radar.id) : '';
+    function find(list, id) { return (list || []).filter(function (r) { return rid(r) === id; })[0]; }
+    var ph = find(w.bestseller, hotId), pr = find(w.penner, radId);
+    function pick(cls, title, r, fallback) {
+      return '<div class="pick' + cls + '"><span class="label">' + title + '</span><span class="pk-name">' + esc(r ? r.name : (fallback || 'Noch nicht gewählt')) + '</span>' +
+        '<span class="pk-meta">' + esc(r ? [r.brand, r.color, eur(r.price)].filter(Boolean).join('  ·  ') : '') + '</span></div>';
+    }
+    var req = Array.isArray(d.requests) ? d.requests.slice().sort(function (a, b) { return num(b.count) - num(a.count); }) : null;
+    var reqTotal = req ? req.reduce(function (s, r) { return s + num(r.count); }, 0) : 0;
+    var acts = Array.isArray(w.actions) ? w.actions : [];
+    var hist = (Array.isArray(d.history) ? d.history : []).slice().sort(function (a, b) { return String(b.week).localeCompare(String(a.week)); }).slice(0, 8);
+    $('#dashBody').innerHTML =
+      '<div class="grid2 grid1"><div class="panel"><h2>Diese Woche auf dem Screen</h2><div class="picks">' +
+        pick(' pick--hot', 'The Hottest · Läufer', ph, h.hot && h.hot.name) + pick('', 'Under the Radar · Hidden Gem', pr, h.radar && h.radar.name) + '</div></div></div>' +
+      '<div class="grid2"><div class="panel"><h2>Top Läufer</h2>' + dRank(w.bestseller, 'hot', hotId) + '</div>' +
+        '<div class="panel"><h2>Top Penner · Hidden-Gem-Kandidaten</h2>' + dRank(w.penner, 'radar', radId) + '</div></div>' +
+      '<div class="grid2"><div class="panel"><h2>Anprobe-Anfragen</h2>' +
+        (req ? '<span class="big">' + reqTotal + '</span><p>Anfragen über die Tablets in dieser Woche</p>' +
+          (req.length ? '<ol class="trank" style="margin-top:1rem">' + req.slice(0, 6).map(function (r) {
+            return '<li><span class="t-name">' + esc(r.name) + '</span><span class="t-val">' + Math.round(num(r.count)) + '×</span></li>'; }).join('') + '</ol>' : '')
+          : '<p>Noch keine Anfragen gemeldet.</p>') + '</div>' +
+        '<div class="panel"><h2>Fazit</h2><p>' + esc(w.fazit || 'Kein Fazit eingetragen.') + '</p>' +
+        (acts.length ? '<h2 style="margin-top:1.4rem">Was jetzt tun</h2><ul class="acts">' + acts.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' : '') + '</div></div>' +
+      '<div class="grid2 grid1"><div class="panel"><h2>Verlauf auf dem Screen</h2>' + (hist.length
+        ? '<table class="hist"><thead><tr><th>Woche</th><th>The Hottest</th><th>Under the Radar</th></tr></thead><tbody>' + hist.map(function (x) {
+            return '<tr><td>' + esc(weekLabel(x.week)) + '</td><td>' + esc(x.hot ? x.hot.name : '') + '</td><td>' + esc(x.radar ? x.radar.name : '') + '</td></tr>'; }).join('') + '</tbody></table>'
+        : '<p>Noch nichts gezeigt.</p>') + '</div></div>' +
+      '<p class="src">Quelle: ' + esc(w.source || 'Advarics') + (w.updated ? '  ·  Stand ' + esc(w.updated) : '') + '. Verkäufe netto, Retouren abgezogen.</p>';
+  }
+  function loadDash() {
+    if (!team.key) return Promise.resolve();
+    return readTeam(team.key, 'admin.enc.json').then(function (d) { dsh.data = d; if (dsh.open) renderDash(); })
+      .catch(function () { if (!dsh.data) { dMsg('Die Daten ließen sich nicht laden. Bitte später nochmal versuchen.', true); dShowLogin(); } });
+  }
+  function openDash() {
+    dsh.open = true; $('#dash').hidden = false; closeSettings(); closeDetail();
+    if (location.hash !== '#dashboard') { try { location.hash = 'dashboard'; } catch (e) {} }
+    clearInterval(dsh.t); dsh.t = setInterval(loadDash, 600000);
+    if (dsh.data) { renderDash(); loadDash(); return; }
+    if (team.key) { loadDash(); return; }
+    var kept = store.get('teamkey', null);
+    if (kept && S) S.importKey('jwk', kept, EC, true, ['deriveKey']).then(function (k) { team.key = k; return loadDash(); }, function () { store.set('teamkey', null); dShowLogin(); });
+    else dShowLogin();
+  }
+  function closeDash() {
+    dsh.open = false; $('#dash').hidden = true; clearInterval(dsh.t);
+    if (location.hash === '#dashboard') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+  }
+  function signOut() { store.set('teamkey', null); team.key = null; team.data = null; dsh.data = null; $('#lgPw').value = ''; $('#dPw').value = ''; lgMsg(''); dMsg(''); }
+  function bindDash() {
+    $('#btnDash').addEventListener('click', openDash);
+    $('#dashBack').addEventListener('click', function () { closeDash(); setView('home'); });
+    $('#dashOut').addEventListener('click', function () { signOut(); dShowLogin(); });
+    $('#wkSel').addEventListener('change', function (e) { dsh.sel = e.target.value; renderDash(); });
+    $('#dlogin').addEventListener('submit', function (e) {
+      e.preventDefault(); if (!S) return;
+      var name = $('#dName').value, pw = $('#dPw').value;
+      if (!name.trim() || !pw) { dMsg('Bitte Name und Passwort eingeben.', true); return; }
+      $('#dGo').disabled = true; dMsg('Wird geprüft …');
+      unlock(name, pw).then(function (k) {
+        team.key = k; $('#dPw').value = '';
+        if ($('#dKeep').checked) return S.exportKey('jwk', k).then(function (j) { store.set('teamkey', j); });
+      }).then(function () { dMsg(''); return loadDash(); })
+        .catch(function (err) { dMsg(err && err.message === 'bad' ? 'Name oder Passwort stimmt nicht.' : 'Anmelden ging gerade nicht. Bitte nochmal versuchen.', true); })
+        .then(function () { $('#dGo').disabled = false; });
+    });
+    window.addEventListener('hashchange', function () { if (location.hash === '#dashboard') { if (!dsh.open) openDash(); } else if (dsh.open) closeDash(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && dsh.open) closeDash(); });
+  }
+
   function init() {
     state.interval = Math.max(8, Math.min(60, Math.round(num(store.get('interval', 18), 18))));
     state.limit = Math.max(1, Math.min(5, Math.round(num(store.get('limit', 1), 1))));
@@ -806,11 +961,12 @@ input, textarea { font: inherit; color: inherit; }
     if (kept) { try { d = normalize(kept); state.source = 'cache'; } catch (e) { d = null; } }
     if (!d) { d = normalize(DEMO); state.source = 'demo'; }
     state.data = d;
-    bind(); bindTeam(); renderChrome(); renderHome(false); tickClock();
+    bind(); bindTeam(); bindDash(); renderChrome(); renderHome(false); tickClock();
     setInterval(tickClock, 30000);
     refreshReqUI();
     if (location.hash === '#praesentation') setMode('presentation', true); else setView('home');
     if (location.hash === '#team') openTeam();
+    if (location.hash === '#dashboard') openDash();
     load(); setInterval(load, 600000);
     var boot = $('#boot');
     setTimeout(function () { boot.setAttribute('data-settle', 'true'); }, 60);
