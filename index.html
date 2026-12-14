@@ -182,6 +182,13 @@ input, textarea { font: inherit; color: inherit; }
 .panel h2 { font-size: clamp(14px, .86rem, 18px); font-weight: 500; letter-spacing: .09em; text-transform: uppercase; color: var(--mid); margin: 0 0 1rem; }
 .panel p { color: var(--dark); margin: .3em 0; }
 .panel--focus { background: var(--ink); color: var(--off); }
+.panel--req { border-left: 4px solid var(--ink); }
+.lreq { display: grid; grid-template-columns: 1fr auto; gap: .2rem 1rem; align-items: center; padding: .9rem 0; border-top: 1px solid var(--line); }
+.lreq:first-child { border-top: 0; }
+.lreq-name { font-family: var(--serif); font-size: clamp(1.3rem, 2.8vmin, 1.8rem); line-height: 1.1; }
+.lreq-meta { font-size: clamp(13px, .84rem, 17px); color: var(--dark); }
+.lreq-new { animation: pulse 1.2s ease-in-out 3; }
+@keyframes pulse { 50% { background: var(--line); } }
 .focus { margin: 0; padding: 0; list-style: none; counter-reset: f; }
 .focus li { counter-increment: f; display: grid; grid-template-columns: 2.2rem 1fr; gap: .8rem; padding: .7rem 0; border-top: 1px solid var(--dark); font-size: clamp(1.05rem, 2.2vmin, 1.4rem); line-height: 1.35; }
 .focus li:first-child { border-top: 0; padding-top: 0; }
@@ -340,6 +347,7 @@ input, textarea { font: inherit; color: inherit; }
     <p>Die Präsentation blendet alle Bedienelemente aus und wechselt von selbst. Beenden: dreimal schnell oben rechts tippen oder Esc. Die Adresse mit <span class="num">#praesentation</span> am Ende startet direkt so.</p>
     <label class="field"><span>Wechselzeit: <span class="num" id="ivVal"></span> Sekunden</span><input type="range" id="iv" min="8" max="60" step="2"></label>
     <label class="field"><span>Produkte pro Bereich: <span class="num" id="limVal"></span></span><input type="range" id="lim" min="1" max="5" step="1"></label>
+    <label class="field"><span>Name dieses Tablets, wird an der Kassa angezeigt (z. B. Koje 1)</span><input type="text" id="devIn" maxlength="40" autocomplete="off" placeholder="z. B. Koje 1"></label>
     <label class="field"><span>Geschäftsname (leer lassen für keinen)</span><input type="text" id="storeIn" maxlength="40" autocomplete="off" placeholder="z. B. Name des Geschäfts"></label>
     <h3>Daten</h3>
     <div class="status" id="dataStatus" data-err="false"></div>
@@ -375,6 +383,10 @@ input, textarea { font: inherit; color: inherit; }
     <div id="teamView" hidden>
       <h1>Diese Woche im Laden</h1>
       <p class="t-sub" id="teamSub"></p>
+      <div class="grid2 grid1" id="reqPanel" hidden><div class="panel panel--req">
+        <div class="row" style="justify-content:space-between"><h2 style="margin:0">Anprobe-Anfragen</h2><button type="button" class="btn" id="notifyBtn">Ton und Benachrichtigung einschalten</button></div>
+        <div id="reqLive"></div>
+      </div></div>
       <div id="teamBody"></div>
     </div>
   </div>
@@ -516,7 +528,7 @@ input, textarea { font: inherit; color: inherit; }
   function localCount(id, days) { var cut = Date.now() - days * 864e5; return loadReqs().filter(function (r) { return r.id === id && r.t > cut; }).length; }
   function recentReq(id) { var cut = Date.now() - 10 * 60000; return loadReqs().some(function (r) { return r.id === id && r.t > cut; }); }
   function reqLabel(it) { return it.requestLabel || 'Zur Anprobe anfragen'; }
-  function openReqs() { return loadReqs().filter(function (r) { return !r.done; }); }
+  function openReqs() { var cut = Date.now() - 30 * 60000; return loadReqs().filter(function (r) { return !r.done && r.t > cut; }); }
   function ago(t) { var m = Math.round((Date.now() - t) / 60000); if (m < 1) return 'gerade eben'; if (m < 60) return 'vor ' + m + ' Min.'; return 'vor ' + Math.round(m / 60) + ' Std.'; }
   function renderReqList() {
     var l = openReqs().sort(function (a, b) { return b.t - a.t; });
@@ -543,7 +555,7 @@ input, textarea { font: inherit; color: inherit; }
   }
   function sbSend(it, sec) {
     var q = store.get('outbox', []); if (!Array.isArray(q)) q = [];
-    q.push({ store: SB_STORE, item_id: String(it.id).slice(0, 80), item_name: String(it.name).slice(0, 120), section: sec, created_at: new Date().toISOString() });
+    q.push({ store: SB_STORE, item_id: String(it.id).slice(0, 80), item_name: String(it.name).slice(0, 120), section: sec, geraet: String(store.get('device', '') || '').slice(0, 40) || null, created_at: new Date().toISOString() });
     store.set('outbox', q.slice(-300)); sbFlush();
   }
   function sendReq() {
@@ -681,7 +693,7 @@ input, textarea { font: inherit; color: inherit; }
     state.settings = true; $('#setWrap').hidden = false;
     $('#iv').value = state.interval; $('#ivVal').textContent = state.interval;
     $('#lim').value = state.limit; $('#limVal').textContent = state.limit;
-    $('#storeIn').value = state.storeName;
+    $('#storeIn').value = state.storeName; $('#devIn').value = store.get('device', '') || '';
     renderTops(); renderReqList(); describe();
     $('#btnPresent').focus({ preventScroll: true });
   }
@@ -747,6 +759,7 @@ input, textarea { font: inherit; color: inherit; }
       state.limit = Math.max(1, Math.min(5, Math.round(num(e.target.value, 1)))); $('#limVal').textContent = state.limit; store.set('limit', state.limit);
       state.idx = { hot: 0, radar: 0 }; setView(state.view); describe();
     });
+    $('#devIn').addEventListener('input', function (e) { store.set('device', e.target.value.trim().slice(0, 40)); });
     $('#storeIn').addEventListener('input', function (e) { state.storeName = e.target.value.slice(0, 40); store.set('storeName', state.storeName); renderChrome(); });
     var taps = [];
     $('#exit').addEventListener('pointerdown', function () {
@@ -818,8 +831,79 @@ input, textarea { font: inherit; color: inherit; }
     }).join('') + '</ol>';
   }
   function weekLabel(id) { var m = /W(\d+)$/.exec(String(id || '')); return m ? 'KW ' + Number(m[1]) : ''; }
+  /* ---- Live-Anfragen an der Kassa: fragt alle 10 Sekunden Supabase nach offenen Anfragen ---- */
+  var live = { code: '', t: null, seen: {}, first: true, rows: [], err: false, ac: null, fresh: {} };
+  function liveStart(code) {
+    if (!SB_URL || !code || live.code === code) return;
+    live.code = code; $('#reqPanel').hidden = false; $('#notifyBtn').hidden = !!store.get('notify', false) && !!live.ac;
+    clearInterval(live.t); livePoll(); live.t = setInterval(livePoll, 10000);
+  }
+  function liveStop() { clearInterval(live.t); live.code = ''; live.rows = []; live.first = true; live.seen = {}; $('#reqPanel').hidden = true; titleCount(); }
+  function livePoll() {
+    if (!live.code) return;
+    fetch(SB_URL + '/rest/v1/rpc/anfragen_offen', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ code: live.code }) })
+      .then(function (r) { if (!r.ok) throw new Error('Status ' + r.status); return r.json(); })
+      .then(function (rows) {
+        rows = Array.isArray(rows) ? rows : [];
+        var fresh = rows.filter(function (x) { return !live.seen[x.id]; });
+        rows.forEach(function (x) { live.seen[x.id] = 1; });
+        live.fresh = {}; if (!live.first) fresh.forEach(function (x) { live.fresh[x.id] = 1; });
+        if (!live.first && fresh.length) alertNew(fresh);
+        live.first = false; live.err = false; live.rows = rows; renderLive();
+      })
+      .catch(function () { live.err = true; renderLive(); });
+  }
+  function titleCount() {
+    var n = live.code ? live.rows.length : 0;
+    document.title = (n ? '(' + n + ') Anprobe · ' : '') + 'AMMODO' + (team.open ? ' Team' : ' In-Store');
+  }
+  function renderLive() {
+    var el = $('#reqLive'), rows = live.rows;
+    el.innerHTML = (live.err ? '<p>Gerade keine Verbindung, es wird weiter versucht.</p>' : '') +
+      (rows.length ? rows.map(function (x) {
+        var t = Date.parse(x.created_at);
+        return '<div class="lreq' + (live.fresh[x.id] ? ' lreq-new' : '') + '"><span class="lreq-name">' + esc(x.item_name) + '</span>' +
+          '<button type="button" class="btn btn--solid" data-done-live="' + esc(x.id) + '">Erledigt</button>' +
+          '<span class="lreq-meta">' + esc([x.geraet || 'Tablet ohne Namen', isFinite(t) ? ago(t) : ''].filter(Boolean).join('  ·  ')) + '</span></div>';
+      }).join('') : (live.err ? '' : '<p>Keine offenen Anfragen.</p>'));
+    titleCount();
+  }
+  function chime() {
+    try {
+      var ac = live.ac || (live.ac = new (window.AudioContext || window.webkitAudioContext)());
+      [0, 0.22].forEach(function (d, i) {
+        var o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = i ? 1046 : 784;
+        g.gain.setValueAtTime(0.0001, ac.currentTime + d); g.gain.exponentialRampToValueAtTime(0.25, ac.currentTime + d + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + d + 0.35);
+        o.connect(g); g.connect(ac.destination); o.start(ac.currentTime + d); o.stop(ac.currentTime + d + 0.4);
+      });
+    } catch (e) {}
+  }
+  function alertNew(fresh) {
+    chime();
+    try {
+      if (window.Notification && Notification.permission === 'granted') fresh.forEach(function (x) {
+        new Notification('Anprobe-Anfrage', { body: x.item_name + (x.geraet ? ' · ' + x.geraet : ''), tag: 'ammodo-' + x.id });
+      });
+    } catch (e) {}
+  }
+  function liveDone(id) {
+    fetch(SB_URL + '/rest/v1/rpc/anfrage_erledigt', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ code: live.code, p_id: Number(id) }) })
+      .then(function (r) { if (!r.ok) throw new Error(); live.rows = live.rows.filter(function (x) { return String(x.id) !== String(id); }); renderLive(); })
+      .catch(function () { live.err = true; renderLive(); });
+  }
+  function bindLive() {
+    $('#notifyBtn').addEventListener('click', function () {
+      chime(); store.set('notify', true);
+      try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
+      $('#notifyBtn').textContent = 'Ton ist an';
+    });
+    $('#reqLive').addEventListener('click', function (e) { var b = e.target.closest('[data-done-live]'); if (b) { b.disabled = true; liveDone(b.getAttribute('data-done-live')); } });
+  }
+
   function renderTeam() {
     var w = team.data; if (!w) return;
+    if (w.anfragenCode) liveStart(w.anfragenCode);
     $('#login').hidden = true; $('#teamView').hidden = false; $('#teamOut').hidden = false;
     $('#tFlag').hidden = !w.demo;
     $('#tDate').textContent = new Date().toLocaleDateString('de-AT', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -968,7 +1052,7 @@ input, textarea { font: inherit; color: inherit; }
     dsh.open = false; $('#dash').hidden = true; clearInterval(dsh.t);
     if (location.hash === '#dashboard') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
   }
-  function signOut() { store.set('adminkey', null); adm.code = ''; imp = null; $('#impOut').innerHTML = ''; store.set('teamkey', null); team.key = null; team.data = null; dsh.data = null; $('#lgPw').value = ''; $('#dPw').value = ''; lgMsg(''); dMsg(''); }
+  function signOut() { liveStop(); store.set('adminkey', null); adm.code = ''; imp = null; $('#impOut').innerHTML = ''; store.set('teamkey', null); team.key = null; team.data = null; dsh.data = null; $('#lgPw').value = ''; $('#dPw').value = ''; lgMsg(''); dMsg(''); }
   function bindDash() {
     $('#btnDash').addEventListener('click', openDash);
     $('#dashBack').addEventListener('click', function () { closeDash(); setView('home'); });
@@ -1247,7 +1331,7 @@ input, textarea { font: inherit; color: inherit; }
     weeks.push(w); weeks.sort(function (a, b) { return String(b.id).localeCompare(String(a.id)); });
     var adminData = { anfragenCode: old.anfragenCode || '', screen: { week: w.id, hot: hot ? rid(hot) : '', radar: rad ? rid(rad) : '' }, history: hist.slice(0, 40), weeks: weeks.slice(0, 12), requests: null };
     function teamRow(r) { return { artNo: r.artNo, name: r.name, brand: r.brand, color: r.color, category: r.category, sold: r.sold, stock: r.stock, sizes: r.sizes || null, since: r.since || '', note: r.note || '' }; }
-    var teamData = { id: w.id, from: w.from, to: w.to, demo: false, updated: w.updated, focus: w.focus,
+    var teamData = { anfragenCode: old.anfragenCode || '', id: w.id, from: w.from, to: w.to, demo: false, updated: w.updated, focus: w.focus,
       bestseller: w.bestseller.map(teamRow), penner: w.penner.map(teamRow), screen: { hot: hot ? rid(hot) : '', radar: rad ? rid(rad) : '' } };
     function pub(r, sec) {
       return { id: rid(r), name: r.name, brand: r.brand || '', category: r.category || '', price: r.price != null ? r.price : null,
@@ -1312,7 +1396,7 @@ input, textarea { font: inherit; color: inherit; }
     if (kept) { try { d = normalize(kept); state.source = 'cache'; } catch (e) { d = null; } }
     if (!d) { d = normalize(DEMO); state.source = 'demo'; }
     state.data = d;
-    bind(); bindTeam(); bindDash(); bindImport(); renderChrome(); renderHome(false); tickClock();
+    bind(); bindTeam(); bindDash(); bindImport(); bindLive(); renderChrome(); renderHome(false); tickClock();
     setInterval(tickClock, 30000);
     refreshReqUI();
     if (location.hash === '#praesentation') setMode('presentation', true); else setView('home');
