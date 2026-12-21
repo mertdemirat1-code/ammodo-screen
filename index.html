@@ -356,10 +356,12 @@ input, textarea { font: inherit; color: inherit; }
     <p class="set-stand" id="setStand"></p>
     <h3>Anzeige</h3>
     <div class="row">
-      <button type="button" class="btn btn--solid" id="btnPresent">Präsentation starten</button>
+      <button type="button" class="btn btn--solid" id="btnWin">Schaufenster starten</button>
+      <button type="button" class="btn" id="btnPresent">Präsentation starten</button>
       <button type="button" class="btn" id="btnFull">Vollbild</button>
       <button type="button" class="btn" id="btnTeam">Team-Bereich</button>
     </div>
+    <p><b>Schaufenster</b>: ein Teil füllt den Bildschirm, dann das andere, mit QR-Code zum Teil. Adresse mit <span class="num">#schaufenster</span> am Ende startet direkt so. Beenden: dreimal schnell oben rechts tippen oder Esc.</p>
     <p>Die Präsentation blendet alle Bedienelemente aus und wechselt von selbst. Beenden: dreimal schnell oben rechts tippen oder Esc. Die Adresse mit <span class="num">#praesentation</span> am Ende startet direkt so.</p>
     <label class="field"><span>Wechselzeit: <span class="num" id="ivVal"></span> Sekunden</span><input type="range" id="iv" min="8" max="60" step="2"></label>
     <label class="field"><span>Produkte pro Bereich: <span class="num" id="limVal"></span></span><input type="range" id="lim" min="1" max="5" step="1"></label>
@@ -450,6 +452,8 @@ input, textarea { font: inherit; color: inherit; }
   </span>
 </div>
 
+<section class="win" id="win" hidden aria-label="Schaufenster"></section>
+<script src="qrcode.js"></script>
 <script>
 (function () {
   'use strict';
@@ -624,7 +628,7 @@ input, textarea { font: inherit; color: inherit; }
     var sec = state.section, it = current(sec), sig = signalHTML(sec, it);
     $('#dSection').textContent = SECTIONS[sec].title;
     var specs = it.specs.length ? '<div class="d-sec"><span class="label">Produktangaben</span><dl class="specs">' + it.specs.map(function (r) { return '<div class="spec"><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd></div>'; }).join('') + '</dl></div>' : '';
-    var cur = sizeOf(it), pick = state.mode === 'interactive';
+    var cur = sizeOf(it), pick = state.mode === 'interactive' && !state.remote;
     var vars = it.variants.all.length ? '<div class="d-sec"><span class="label">' + esc(it.variants.label) + (pick ? ' wählen' : '') + '</span><ul class="vars' + (pick ? ' vars--pick' : '') + '">' + it.variants.all.map(function (v) {
       var on = it.variants.available.indexOf(v) > -1;
       if (pick) return '<li><button type="button" data-size="' + esc(v) + '" aria-pressed="' + (cur === v) + '"' + (on ? '' : ' disabled') + '>' + esc(v) + (on ? '' : '<span class="sr"> nicht vorrätig</span>') + '</button></li>';
@@ -638,6 +642,7 @@ input, textarea { font: inherit; color: inherit; }
       (sig.html ? '<div class="d-sec"><span class="label">' + esc(sig.label) + '</span><div class="sig">' + sig.html + '</div></div>' : '') + specs + vars +
       '<div class="d-acts"><button type="button" class="d-act d-act--primary" data-act="req" aria-pressed="' + rq + '">' + (rq ? 'Angefragt' : esc(reqLabel(it))) + '</button>' +
       (listOf(sec).length > 1 ? '<button type="button" class="d-act" data-act="next">Nächstes Produkt</button>' : '') + '</div>' +
+      (state.remote ? '<p class="remote-note">Lust, es anzuprobieren? Kommen Sie vorbei' + ((state.storeName || state.data.meta.store) ? ' bei ' + esc(state.storeName || state.data.meta.store) : '') + ', wir legen es Ihnen gerne in Ihrer Größe bereit.</p>' : '') +
       (it.matches.length ? '<div class="d-sec d-match"><span class="label">Das passt dazu</span><ul class="match">' + it.matches.map(function (m) {
         return '<li><div class="m-art">' + (m.image ? '<img src="' + esc(m.image) + '" alt="" loading="lazy">' : '') + '</div><span class="m-brand">' + esc(m.brand) + '</span><span class="m-name">' + esc(m.name) + '</span>' +
           (m.price != null ? '<span class="m-price">' + euro.format(m.price) + '</span>' : '') + '</li>'; }).join('') + '</ul><p class="note">Fragen Sie gerne, wir bringen es Ihnen mit in die Kabine.</p></div>' : '') +
@@ -689,6 +694,7 @@ input, textarea { font: inherit; color: inherit; }
     renderBrowse(false); if (state.detail) renderDetail(); bumpIdle();
   }
   function bumpIdle() {
+    if (state.remote) return;
     clearTimeout(state.idleT);
     if (state.mode !== 'interactive') return;
     if (state.view === 'home' && !state.detail && !state.settings) return;
@@ -737,6 +743,8 @@ input, textarea { font: inherit; color: inherit; }
     var d = normalize(raw); state.data = d; state.source = source; state.idx = { hot: 0, radar: 0 };
     store.set('lastData', raw);
     renderChrome(); setView(state.view === 'browse' ? 'browse' : 'home');
+    if (win.on) winRender();
+    if (state.remote && /^#teil=/.test(location.hash)) openLinked();
   }
   // Holt sortiment.json. Bei Fehlern bleibt der zuletzt geladene Stand stehen.
   function load() {
@@ -994,7 +1002,39 @@ input, textarea { font: inherit; color: inherit; }
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && team.open) closeTeam(); });
   }
 
-  /* ---- Analytics-Dashboard: admin.enc.json, gleicher Schlüssel und Login wie der Team-Bereich ---- */
+  
+/* ---- Schaufenster: #schaufenster, Querformat, von der Straße lesbar. Ein Teil füllt den Screen, dann das andere. ---- */
+.win { position: fixed; inset: 0; z-index: 60; background: var(--ink); color: var(--off); overflow: hidden; cursor: none; }
+.w-slide { position: absolute; inset: 0; display: grid; grid-template-columns: 52fr 48fr; opacity: 0; transition: opacity 1.4s var(--ease); }
+.w-slide[data-on="true"] { opacity: 1; }
+.w-slide--radar { background: var(--off); color: var(--ink); }
+.w-slide--hot { background: var(--ink); color: var(--off); }
+.w-art { position: relative; display: grid; place-items: center; padding: 5vh 2vw 5vh 4vw; min-height: 0; }
+.w-frame { width: 100%; height: 100%; display: grid; place-items: center; background: #fff; overflow: hidden; }
+.w-slide--radar .w-frame { background: #EFEAE2; }
+.w-frame img { width: 100%; height: 100%; object-fit: contain; transform: scale(1.02); transition: transform 16s linear; }
+.w-slide[data-on="true"] .w-frame img { transform: scale(1.07); }
+.w-text { display: flex; flex-direction: column; justify-content: space-between; padding: 6vh 4.5vw 6vh 2.5vw; min-width: 0; }
+.w-top { display: flex; justify-content: space-between; align-items: center; font-size: 1.15vw; letter-spacing: .14em; text-transform: uppercase; font-weight: 600; color: var(--mid); }
+.w-kick { font-size: 6.6vw; font-weight: 600; font-variation-settings: 'wdth' 112; letter-spacing: -.015em; line-height: .9; margin: 0; }
+.w-sub { margin: 1.4vh 0 0; font-size: 1.5vw; color: var(--mid); }
+.w-brand { margin: 0; font-size: 1.25vw; letter-spacing: .14em; text-transform: uppercase; font-weight: 600; }
+.w-name { margin: .8vh 0 0; font-family: var(--serif); font-size: 4.6vw; line-height: .98; }
+.w-color { margin: .6vh 0 0; font-size: 1.6vw; color: var(--mid); }
+.w-hook { margin: 3.2vh 0 0; font-family: var(--serif); font-style: italic; font-size: 2.15vw; line-height: 1.22; max-width: 22em; text-wrap: balance; }
+.w-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 2vw; }
+.w-price { font-size: 3vw; font-weight: 600; font-variant-numeric: tabular-nums; }
+.w-qr { display: flex; align-items: center; gap: 1.2vw; }
+.w-qr-code { width: 15vh; height: 15vh; background: #fff; padding: 1.1vh; flex: none; }
+.w-qr-code svg { display: block; width: 100%; height: 100%; }
+.w-qr-txt { font-size: 1.15vw; line-height: 1.3; max-width: 10em; text-align: right; }
+.w-qr-txt b { display: block; font-size: 1.35vw; }
+.w-bar { position: absolute; left: 0; bottom: 0; height: .5vh; background: currentColor; opacity: .35; width: 0; }
+.w-slide[data-on="true"] .w-bar { width: 100%; transition: width var(--wdur, 15s) linear; }
+.w-empty { position: absolute; inset: 0; display: grid; place-items: center; font-size: 2vw; color: var(--mid); }
+[data-remote="true"] .d-act--primary, [data-remote="true"] #toReq { display: none !important; }
+.remote-note { margin: 1rem 0 0; padding: .9rem 1rem; background: var(--off); font-size: clamp(14px, .95rem, 19px); }
+/* ---- Analytics-Dashboard: admin.enc.json, gleicher Schlüssel und Login wie der Team-Bereich ---- */
   var dsh = { open: false, data: null, sel: '', t: null };
   function eur(v) { return v == null || v === '' || !isFinite(Number(v)) ? '' : euro.format(Number(v)); }
   function pct(v) { if (v == null || v === '' || !isFinite(Number(v))) return ''; var n = Number(v); if (n <= 1) n *= 100; return Math.round(n) + ' %'; }
@@ -1440,10 +1480,12 @@ input, textarea { font: inherit; color: inherit; }
     if (kept) { try { d = normalize(kept); state.source = 'cache'; } catch (e) { d = null; } }
     if (!d) { d = normalize(DEMO); state.source = 'demo'; }
     state.data = d;
-    bind(); bindTeam(); bindDash(); bindImport(); bindLive(); renderChrome(); renderHome(false); tickClock();
+    bind(); bindTeam(); bindDash(); bindImport(); bindLive(); bindWin(); renderChrome(); renderHome(false); tickClock();
     setInterval(tickClock, 30000);
     refreshReqUI();
     if (location.hash === '#praesentation') setMode('presentation', true); else setView('home');
+    if (location.hash === '#schaufenster') openWin(true);
+    openLinked();
     if (location.hash === '#team') openTeam();
     if (location.hash === '#dashboard') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
     load(); setInterval(function () { load(); sbFlush(); }, 600000); sbFlush();
@@ -1451,6 +1493,83 @@ input, textarea { font: inherit; color: inherit; }
     setTimeout(function () { boot.setAttribute('data-settle', 'true'); }, 60);
     setTimeout(function () { boot.setAttribute('data-done', 'true'); }, 850);
     setTimeout(function () { boot.remove(); }, 1400);
+  }
+
+  /* ---- Schaufenster ---- */
+  var win = { on: false, i: 0, t: null, taps: [] };
+  function qrSvg(text) {
+    if (!window.qrcode) return '';
+    try { var q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch (e) { return ''; }
+  }
+  function itemLink(it) { return location.origin + location.pathname + '#teil=' + encodeURIComponent(it.id); }
+  function hookOf(it) {
+    var t = (it.story || '').split(/\n\s*\n/)[0] || '';
+    var m = t.match(/^.*?[.!?](\s|$)/); return (m ? m[0] : t).trim();
+  }
+  function winSlide(sec, it) {
+    var hot = sec === 'hot', shop = state.storeName || state.data.meta.store || '';
+    return '<div class="w-slide w-slide--' + sec + '" data-sec="' + sec + '">' +
+      '<div class="w-art"><div class="w-frame">' + (it.image ? '<img src="' + esc(it.image) + '" alt="">' : '') + '</div></div>' +
+      '<div class="w-text"><div>' +
+        '<div class="w-top"><span>' + esc(shop) + '</span><span class="mark-name">AMMODO</span></div>' +
+        '<h2 class="w-kick" style="margin-top:7vh">' + (hot ? 'THE HOTTEST' : 'UNDER THE RADAR') + '</h2>' +
+        '<p class="w-sub">' + (hot ? 'Unser angesagtester Artikel.' : 'Die besten Fundstücke sind nicht immer die offensichtlichsten.') + '</p>' +
+      '</div><div>' +
+        (it.brand ? '<p class="w-brand">' + esc(it.brand) + '</p>' : '') +
+        '<p class="w-name">' + esc(it.name) + '</p>' + (it.category ? '<p class="w-color">' + esc(it.category) + '</p>' : '') +
+        (hookOf(it) ? '<p class="w-hook">' + esc(hookOf(it)) + '</p>' : '') +
+      '</div><div class="w-foot">' +
+        '<span class="w-price">' + (it.price != null ? euro.format(it.price) : '') + '</span>' +
+        '<div class="w-qr"><span class="w-qr-txt"><b>Mehr entdecken</b>Mit der Handykamera scannen</span><div class="w-qr-code">' + qrSvg(itemLink(it)) + '</div></div>' +
+      '</div></div><div class="w-bar"></div></div>';
+  }
+  function winRender() {
+    if (!win.on) return;
+    var el = $('#win'), parts = [];
+    ['hot', 'radar'].forEach(function (sec) { var it = listOf(sec)[0]; if (it) parts.push(winSlide(sec, it)); });
+    el.innerHTML = parts.length ? parts.join('') : '<div class="w-empty">AMMODO</div>';
+    el.style.setProperty('--wdur', win.dur + 'ms');
+    win.i = win.i % Math.max(1, parts.length); winShow();
+  }
+  function winShow() {
+    var sl = $('#win').querySelectorAll('.w-slide');
+    sl.forEach(function (x, k) { x.setAttribute('data-on', 'false'); });
+    if (!sl.length) return;
+    void sl[0].offsetWidth;
+    sl[win.i].setAttribute('data-on', 'true');
+  }
+  function winNext() { var n = $('#win').querySelectorAll('.w-slide').length; if (n > 1) { win.i = (win.i + 1) % n; winShow(); } }
+  function openWin(fromHash) {
+    win.on = true; win.dur = Math.max(10, state.interval) * 1000;
+    closeDetail(); closeSettings(); $('#win').hidden = false; keepAwake(); winRender();
+    clearInterval(win.t); win.t = setInterval(winNext, win.dur);
+    if (!fromHash && location.hash !== '#schaufenster') { try { location.hash = 'schaufenster'; } catch (e) {} }
+    try { if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(function () {}); } catch (e) {}
+  }
+  function closeWin() {
+    win.on = false; clearInterval(win.t); $('#win').hidden = true; $('#win').innerHTML = '';
+    if (location.hash === '#schaufenster') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+  }
+  function bindWin() {
+    $('#btnWin').addEventListener('click', function () { openWin(false); });
+    // Beenden fürs Personal: dreimal schnell oben rechts tippen, oder Esc
+    $('#win').addEventListener('pointerdown', function (e) {
+      if (e.clientX < innerWidth * .8 || e.clientY > innerHeight * .2) return;
+      var now = Date.now(); win.taps = win.taps.filter(function (x) { return now - x < 1200; }); win.taps.push(now);
+      if (win.taps.length >= 3) { win.taps = []; closeWin(); }
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && win.on) closeWin(); });
+    window.addEventListener('hashchange', function () { if (location.hash === '#schaufenster') { if (!win.on) openWin(true); } else if (win.on) closeWin(); });
+  }
+  // Link aus dem QR-Code: Handy zeigt das Teil direkt, ohne Anprobe-Knopf (der Kunde steht ja vor dem Laden)
+  function openLinked() {
+    var m = /^#teil=(.+)$/.exec(location.hash); if (!m) return false;
+    var id = decodeURIComponent(m[1]), found = null;
+    ['hot', 'radar'].forEach(function (sec) { listOf(sec).forEach(function (it, k) { if (!found && String(it.id) === id) found = { sec: sec, k: k }; }); });
+    state.remote = true; root.setAttribute('data-remote', 'true');
+    if (!found) return false;
+    setView('browse', found.sec); state.idx[found.sec] = found.k; renderBrowse(false); openDetail();
+    return true;
   }
   init();
 })();
