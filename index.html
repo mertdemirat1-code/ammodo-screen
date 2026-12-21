@@ -296,6 +296,29 @@ input, textarea { font: inherit; color: inherit; }
 .w-empty { position: absolute; inset: 0; display: grid; place-items: center; font-size: 2vw; color: var(--mid); }
 [data-remote="true"] .d-act--primary, [data-remote="true"] #toReq { display: none !important; }
 .remote-note { margin: 1rem 0 0; padding: .9rem 1rem; background: var(--off); font-size: clamp(14px, .95rem, 19px); }
+
+.vars--pick button.is-out { border-style: dashed; color: var(--mid); text-decoration: line-through; }
+.vars--pick button.is-out[aria-pressed="true"] { background: var(--mid); color: #fff; }
+.res { margin: 1.2rem 0 0; display: grid; gap: .6rem; }
+.res .d-act { border: 1px solid var(--ink); }
+.res--ok { padding: 1rem 1.1rem; background: var(--ink); color: var(--paper); }
+.res--ok p { margin: 0; }
+.res-lead { margin: 0; color: var(--dark); }
+.res-form { padding: 1.1rem; background: var(--off); }
+.res-form h3 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: 1.6rem; }
+.res-item { margin: 0; font-weight: 600; }
+.res-row { display: grid; grid-template-columns: 1.4fr 1fr; gap: .6rem; }
+.res-form .field { display: grid; gap: .25rem; margin: 0; }
+.res-form .field span { font-size: .8rem; color: var(--dark); }
+.res-form input:not([type=checkbox]), .res-form select { width: 100%; min-height: 48px; padding: .55rem .7rem; border: 1px solid var(--mid); background: #fff; border-radius: 0; font-size: 16px; }
+.res-check { display: flex; gap: .6rem; align-items: flex-start; font-size: .9rem; }
+.res-check input { width: 22px; height: 22px; flex: none; margin-top: .1rem; }
+.res-msg { margin: 0; color: #a11; min-height: 1.2em; font-size: .9rem; }
+.res-acts { display: grid; gap: .5rem; }
+.d-act--res { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.res-privacy { margin: 0; font-size: .78rem; color: var(--dark); line-height: 1.45; }
+.lres-tag { display: inline-block; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; border: 1px solid currentColor; padding: .05em .4em; margin-right: .5em; vertical-align: .15em; font-family: var(--sans); }
+.lres-contact a { color: inherit; }
 </style>
 </head>
 <body>
@@ -436,6 +459,9 @@ input, textarea { font: inherit; color: inherit; }
       <div class="grid2 grid1" id="reqPanel" hidden><div class="panel panel--req">
         <div class="row" style="justify-content:space-between"><h2 style="margin:0">Anprobe-Anfragen</h2><button type="button" class="btn" id="notifyBtn">Ton und Benachrichtigung einschalten</button></div>
         <div id="reqLive"></div>
+        <h2 style="margin:1.6rem 0 0">Reservierungen, Termine &amp; Wartelisten</h2>
+        <p class="t-sub" style="margin:.2rem 0 0">Von Kunden über den QR-Code im Schaufenster. Bitte Teil zurücklegen und kurz bestätigen.</p>
+        <div id="resLive"></div>
       </div></div>
       <div id="teamBody"></div>
     </div>
@@ -604,6 +630,64 @@ input, textarea { font: inherit; color: inherit; }
   /* Anfragen zusätzlich an die Sammelstelle (Supabase) schicken.
      Erst in einen Postausgang auf dem Gerät, damit bei schlechtem WLAN nichts verloren geht. */
   var SB_URL = 'https://bsxckavgvethfgkivbli.supabase.co', SB_KEY = 'sb_publishable_gE14Y4XTGvDb14Cz6lFT5g_TMYfKztQ', SB_STORE = 'sagmeister', sbBusy = false;
+
+  /* ---- Handy (QR-Code): Reservieren, Anprobe-Termin, Melden wenn die Größe wieder da ist ---- */
+  var RES_TXT = {
+    reservierung: { btn: 'Reservieren', title: 'Für Sie zurücklegen', lead: 'Wir legen das Teil 48 Stunden für Sie zurück. Sie bezahlen erst im Geschäft.', ok: 'Danke! Wir legen es für Sie zurück und melden uns kurz zur Bestätigung.' },
+    termin: { btn: 'Anprobe-Termin vereinbaren', title: 'Termin zur Anprobe', lead: 'Sagen Sie uns, wann Sie kommen. Wir halten das Teil in Ihrer Größe bereit und nehmen uns Zeit für Sie.', ok: 'Danke! Wir haben Ihren Termin notiert und bestätigen ihn kurz per E-Mail oder Telefon.' },
+    melden: { btn: 'Benachrichtigen, wenn wieder da', title: 'Wir melden uns', lead: 'Diese Größe ist gerade nicht da. Sobald sie wieder eintrifft, sagen wir Ihnen Bescheid.', ok: 'Danke! Sobald Ihre Größe wieder da ist, melden wir uns bei Ihnen.' }
+  };
+  function shopName() { return state.storeName || state.data.meta.store || 'uns'; }
+  function terminOpts() {
+    var o = '', d = new Date(); d.setHours(0, 0, 0, 0);
+    for (var k = 0; k < 21; k++) {
+      var x = new Date(d.getTime() + k * 864e5); if (x.getDay() === 0) continue;
+      o += '<option value="' + x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0') + '">' +
+        x.toLocaleDateString('de-AT', { weekday: 'long', day: 'numeric', month: 'long' }) + '</option>';
+    }
+    return o;
+  }
+  function timeOpts() { var o = ''; for (var h = 9; h <= 18; h++) ['00', '30'].forEach(function (m) { if (h === 18 && m === '30') return; o += '<option>' + String(h).padStart(2, '0') + ':' + m + '</option>'; }); return o; }
+  function resBlock(it, cur) {
+    var out = cur && cur !== '?' && it.variants.available.indexOf(cur) < 0, k = state.resForm;
+    if (state.resDone) return '<div class="res res--ok" role="status"><p>' + esc(state.resDone) + '</p></div>';
+    if (!k) {
+      if (needsSize(it) && !cur) return '<div class="res"><p class="res-lead">Wählen Sie oben Ihre Größe. Dann können Sie das Teil reservieren oder einen Anprobe-Termin vereinbaren.</p></div>';
+      if (out) return '<div class="res"><p class="res-lead">Größe ' + esc(cur) + ' ist gerade nicht da.</p><button type="button" class="d-act d-act--res" data-act="res-open" data-kind="melden">' + RES_TXT.melden.btn + '</button></div>';
+      return '<div class="res"><button type="button" class="d-act d-act--res" data-act="res-open" data-kind="reservierung">' + RES_TXT.reservierung.btn + (cur && cur !== '?' ? ' · Gr. ' + esc(cur) : '') + '</button>' +
+        '<button type="button" class="d-act" data-act="res-open" data-kind="termin">' + RES_TXT.termin.btn + '</button></div>';
+    }
+    var t = RES_TXT[k];
+    return '<form class="res res-form" id="resForm" novalidate><h3>' + t.title + '</h3><p class="res-lead">' + t.lead + '</p>' +
+      '<p class="res-item">' + esc([it.brand, it.name, cur ? sizeText(cur) : ''].filter(Boolean).join(' · ')) + '</p>' +
+      (k === 'termin' ? '<div class="res-row"><label class="field"><span>Tag</span><select name="tag">' + terminOpts() + '</select></label><label class="field"><span>Uhrzeit</span><select name="zeit">' + timeOpts() + '</select></label></div>' : '') +
+      '<label class="field"><span>Name</span><input name="name" autocomplete="name" maxlength="80" required></label>' +
+      '<label class="field"><span>E-Mail</span><input name="email" type="email" inputmode="email" autocomplete="email" maxlength="120" required></label>' +
+      '<label class="field"><span>Telefon (freiwillig, falls Sie lieber angerufen werden)</span><input name="telefon" type="tel" autocomplete="tel" maxlength="40"></label>' +
+      '<label class="res-check"><input type="checkbox" name="newsletter"> <span>Ja, ich möchte jede Woche das neue Teil per E-Mail bekommen. Abmelden geht jederzeit.</span></label>' +
+      '<p class="res-msg" id="resMsg" role="alert"></p>' +
+      '<div class="res-acts"><button type="submit" class="d-act d-act--res" id="resGo">Absenden</button><button type="button" class="d-act" data-act="res-cancel">Abbrechen</button></div>' +
+      '<p class="res-privacy">Ihre Angaben gehen nur an ' + esc(shopName()) + ' und werden nur für diese Anfrage verwendet. Wir löschen sie nach 30 Tagen' + (k === 'melden' ? ', Wartelisten nach 90 Tagen' : '') + ', außer Sie möchten die wöchentliche E-Mail.</p></form>';
+  }
+  function resSubmit(f) {
+    var it = current(state.section), cur = sizeOf(it), k = state.resForm, v = function (n) { return (f.elements[n] && f.elements[n].value || '').trim(); };
+    var msg = $('#resMsg'), email = v('email');
+    if (!v('name')) { msg.textContent = 'Bitte geben Sie Ihren Namen ein.'; return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { msg.textContent = 'Bitte prüfen Sie Ihre E-Mail-Adresse.'; return; }
+    var row = { store: SB_STORE, art: k, item_id: String(it.id).slice(0, 80), item_name: String([it.name, it.brand, it.category].filter(Boolean).join(' · ')).slice(0, 160),
+      groesse: cur ? (cur === '?' ? 'unsicher' : String(cur)).slice(0, 20) : null, name: v('name').slice(0, 80), email: email.slice(0, 120), telefon: v('telefon').slice(0, 40) || null,
+      newsletter: !!f.elements.newsletter.checked, termin_at: null };
+    if (k === 'termin') { var d = new Date(v('tag') + 'T' + v('zeit') + ':00'); if (!isFinite(d.getTime()) || d < new Date()) { msg.textContent = 'Bitte wählen Sie eine Zeit in der Zukunft.'; return; } row.termin_at = d.toISOString(); }
+    $('#resGo').disabled = true; msg.textContent = '';
+    fetch(SB_URL + '/rest/v1/reservierungen', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify(row) })
+      .then(function (r) { if (!r.ok) throw new Error('Status ' + r.status); state.resDone = RES_TXT[k].ok; state.resForm = ''; renderDetail(); })
+      .catch(function () { $('#resGo').disabled = false; msg.textContent = 'Das hat gerade nicht geklappt. Bitte versuchen Sie es nochmal oder rufen Sie uns an.'; });
+  }
+  function countScan(id) {
+    try { var key = 'scan:' + id; if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (e) {}
+    fetch(SB_URL + '/rest/v1/scans', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify({ store: SB_STORE, item_id: String(id).slice(0, 80), quelle: 'fenster' }) }).catch(function () {});
+  }
   function sbFlush() {
     if (!SB_URL || sbBusy) return;
     var q = store.get('outbox', []); if (!Array.isArray(q) || !q.length) return;
@@ -660,10 +744,10 @@ input, textarea { font: inherit; color: inherit; }
     var sec = state.section, it = current(sec), sig = signalHTML(sec, it);
     $('#dSection').textContent = SECTIONS[sec].title;
     var specs = it.specs.length ? '<div class="d-sec"><span class="label">Produktangaben</span><dl class="specs">' + it.specs.map(function (r) { return '<div class="spec"><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd></div>'; }).join('') + '</dl></div>' : '';
-    var cur = sizeOf(it), pick = state.mode === 'interactive' && !state.remote;
+    var cur = sizeOf(it), pick = state.mode === 'interactive';
     var vars = it.variants.all.length ? '<div class="d-sec"><span class="label">' + esc(it.variants.label) + (pick ? ' wählen' : '') + '</span><ul class="vars' + (pick ? ' vars--pick' : '') + '">' + it.variants.all.map(function (v) {
       var on = it.variants.available.indexOf(v) > -1;
-      if (pick) return '<li><button type="button" data-size="' + esc(v) + '" aria-pressed="' + (cur === v) + '"' + (on ? '' : ' disabled') + '>' + esc(v) + (on ? '' : '<span class="sr"> nicht vorrätig</span>') + '</button></li>';
+      if (pick) return '<li><button type="button" data-size="' + esc(v) + '" aria-pressed="' + (cur === v) + '"' + (on ? '' : state.remote ? ' class="is-out"' : ' disabled') + '>' + esc(v) + (on ? '' : '<span class="sr"> nicht vorrätig</span>') + '</button></li>';
       return '<li class="' + (on ? '' : 'out') + '">' + esc(v) + (on ? '' : '<span class="sr"> nicht vorrätig</span>') + '</li>'; }).join('') +
       (pick && it.variants.available.length ? '<li><button type="button" class="unsure" data-size="?" aria-pressed="' + (cur === '?') + '">Weiß nicht</button></li>' : '') + '</ul>' +
       (pick && state.sizeHint && !cur ? '<p class="size-hint" role="alert">Bitte zuerst eine Größe wählen.</p>' : '') + '</div>' : '';
@@ -674,7 +758,7 @@ input, textarea { font: inherit; color: inherit; }
       (sig.html ? '<div class="d-sec"><span class="label">' + esc(sig.label) + '</span><div class="sig">' + sig.html + '</div></div>' : '') + specs + vars +
       '<div class="d-acts"><button type="button" class="d-act d-act--primary" data-act="req" aria-pressed="' + rq + '">' + (rq ? 'Angefragt' : esc(reqLabel(it))) + '</button>' +
       (listOf(sec).length > 1 ? '<button type="button" class="d-act" data-act="next">Nächstes Produkt</button>' : '') + '</div>' +
-      (state.remote ? '<p class="remote-note">Lust, es anzuprobieren? Kommen Sie vorbei' + ((state.storeName || state.data.meta.store) ? ' bei ' + esc(state.storeName || state.data.meta.store) : '') + ', wir legen es Ihnen gerne in Ihrer Größe bereit.</p>' : '') +
+      (state.remote ? resBlock(it, cur) : '') +
       (it.matches.length ? '<div class="d-sec d-match"><span class="label">Das passt dazu</span><ul class="match">' + it.matches.map(function (m) {
         return '<li><div class="m-art">' + (m.image ? '<img src="' + esc(m.image) + '" alt="" loading="lazy">' : '') + '</div><span class="m-brand">' + esc(m.brand) + '</span><span class="m-name">' + esc(m.name) + '</span>' +
           (m.price != null ? '<span class="m-price">' + euro.format(m.price) + '</span>' : '') + '</li>'; }).join('') + '</ul><p class="note">Fragen Sie gerne, wir bringen es Ihnen mit in die Kabine.</p></div>' : '') +
@@ -806,10 +890,14 @@ input, textarea { font: inherit; color: inherit; }
     $('#scrim').addEventListener('click', closeDetail);
     $('#dBody').addEventListener('click', function (e) {
       var z = e.target.closest('[data-size]');
+      if (z && !z.disabled) { state.resForm = ''; state.resDone = ''; }
       if (z && !z.disabled) { var cit = current(state.section), v = z.getAttribute('data-size'); pickedSize[cit.id] = pickedSize[cit.id] === v ? '' : v; state.sizeHint = false; renderBrowse(false); bumpIdle(); return; }
       var b = e.target.closest('[data-act]'); if (!b) return; var a = b.getAttribute('data-act');
+      if (a === 'res-open') { state.resForm = b.getAttribute('data-kind'); state.resDone = ''; renderDetail(); var f = $('#resForm'); if (f) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+      if (a === 'res-cancel') { state.resForm = ''; renderDetail(); return; }
       if (a === 'save') toggleSave(); else if (a === 'req') sendReq(); else step(1);
     });
+    $('#dBody').addEventListener('submit', function (e) { if (e.target.id === 'resForm') { e.preventDefault(); resSubmit(e.target); } });
     var sx = 0, sy = 0, down = false;
     $('#browse').addEventListener('pointerdown', function (e) { down = true; sx = e.clientX; sy = e.clientY; });
     $('#browse').addEventListener('pointerup', function (e) {
@@ -916,8 +1004,39 @@ input, textarea { font: inherit; color: inherit; }
     clearInterval(live.t); livePoll(); live.t = setInterval(livePoll, 10000);
   }
   function liveStop() { clearInterval(live.t); live.code = ''; live.rows = []; live.first = true; live.seen = {}; $('#reqPanel').hidden = true; titleCount(); }
+  var resv = { rows: [], seen: {}, first: true, err: false };
+  function resPoll() {
+    fetch(SB_URL + '/rest/v1/rpc/reservierungen_offen', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ code: live.code }) })
+      .then(function (r) { if (!r.ok) throw new Error('Status ' + r.status); return r.json(); })
+      .then(function (rows) {
+        rows = Array.isArray(rows) ? rows : [];
+        var fresh = rows.filter(function (x) { return !resv.seen[x.id]; }); rows.forEach(function (x) { resv.seen[x.id] = 1; });
+        if (!resv.first && fresh.length) { chime(); try { if (window.Notification && Notification.permission === 'granted') fresh.forEach(function (x) { new Notification(RES_KIND[x.art] || 'Reservierung', { body: x.item_name + (x.groesse ? ' · Gr. ' + x.groesse : '') + ' · ' + x.name, tag: 'ammodo-r-' + x.id }); }); } catch (e) {} }
+        resv.first = false; resv.err = false; resv.rows = rows; renderRes();
+      }).catch(function () { resv.err = true; renderRes(); });
+  }
+  var RES_KIND = { reservierung: 'Reservierung', termin: 'Anprobe-Termin', melden: 'Warteliste' };
+  function fmtWhen(iso) { var d = new Date(iso); return isFinite(d.getTime()) ? d.toLocaleString('de-AT', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; }
+  function renderRes() {
+    var el = $('#resLive'); if (!el) return;
+    var rows = resv.rows.slice().sort(function (a, b) { return (a.art === 'melden') - (b.art === 'melden'); });
+    el.innerHTML = (resv.err ? '<p>Reservierungen sind gerade nicht erreichbar. Falls das so bleibt: Supabase-Einrichtung für Reservierungen prüfen.</p>' : '') +
+      (rows.length ? rows.map(function (x) {
+        var when = x.art === 'termin' ? 'Kommt ' + fmtWhen(x.termin_at) : x.art === 'reservierung' ? 'Zurücklegen bis ' + fmtWhen(x.gueltig_bis) : 'Melden, wenn Größe wieder da';
+        var contact = '<a href="mailto:' + esc(x.email) + '">' + esc(x.email) + '</a>' + (x.telefon ? '  ·  <a href="tel:' + esc(x.telefon.replace(/[^+\d]/g, '')) + '">' + esc(x.telefon) + '</a>' : '');
+        return '<div class="lreq"><span class="lreq-name"><span class="lres-tag">' + esc(RES_KIND[x.art] || x.art) + '</span>' + esc(x.item_name + (x.groesse ? ' · Gr. ' + x.groesse : '')) + '</span>' +
+          '<button type="button" class="btn btn--solid" data-done-res="' + esc(x.id) + '">Erledigt</button>' +
+          '<span class="lreq-meta">' + esc(x.name) + '  ·  ' + esc(when) + '</span><span class="lreq-meta lres-contact">' + contact + '</span></div>';
+      }).join('') : (resv.err ? '' : '<p>Keine offenen Reservierungen.</p>'));
+  }
+  function resDone(id) {
+    fetch(SB_URL + '/rest/v1/rpc/reservierung_erledigt', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ code: live.code, p_id: id }) })
+      .then(function (r) { if (!r.ok) throw new Error(); resv.rows = resv.rows.filter(function (x) { return String(x.id) !== String(id); }); renderRes(); })
+      .catch(function () { resv.err = true; renderRes(); });
+  }
   function livePoll() {
     if (!live.code) return;
+    resPoll();
     fetch(SB_URL + '/rest/v1/rpc/anfragen_offen', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ code: live.code }) })
       .then(function (r) { if (!r.ok) throw new Error('Status ' + r.status); return r.json(); })
       .then(function (rows) {
@@ -931,7 +1050,7 @@ input, textarea { font: inherit; color: inherit; }
       .catch(function () { live.err = true; renderLive(); });
   }
   function titleCount() {
-    var n = live.code ? live.rows.length : 0;
+    var n = live.code ? live.rows.length + resv.rows.filter(function (x) { return x.art !== 'melden'; }).length : 0;
     document.title = (n ? '(' + n + ') Anprobe · ' : '') + 'AMMODO' + (team.open ? ' Team' : ' In-Store');
   }
   function renderLive() {
@@ -976,6 +1095,7 @@ input, textarea { font: inherit; color: inherit; }
       $('#notifyBtn').textContent = 'Ton ist an';
     });
     $('#reqLive').addEventListener('click', function (e) { var b = e.target.closest('[data-done-live]'); if (b) { b.disabled = true; liveDone(b.getAttribute('data-done-live')); } });
+    $('#resLive').addEventListener('click', function (e) { var b = e.target.closest('[data-done-res]'); if (b) { b.disabled = true; resDone(b.getAttribute('data-done-res')); } });
   }
 
   function renderTeam() {
@@ -1502,7 +1622,7 @@ input, textarea { font: inherit; color: inherit; }
     if (!window.qrcode) return '';
     try { var q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch (e) { return ''; }
   }
-  function itemLink(it) { return location.origin + location.pathname + '#teil=' + encodeURIComponent(it.id); }
+  function itemLink(it) { return location.origin + location.pathname + '?s=fenster#teil=' + encodeURIComponent(it.id); }
   function hookOf(it) {
     var t = ((it.story || '').split(/\n\s*\n/)[0] || '').trim();
     if (t.length <= 140) return t;
@@ -1569,6 +1689,7 @@ input, textarea { font: inherit; color: inherit; }
     var id = decodeURIComponent(m[1]), found = null;
     ['hot', 'radar'].forEach(function (sec) { listOf(sec).forEach(function (it, k) { if (!found && String(it.id) === id) found = { sec: sec, k: k }; }); });
     state.remote = true; root.setAttribute('data-remote', 'true');
+    if (/[?&]s=fenster/.test(location.search)) countScan(id);
     if (!found) return false;
     setView('browse', found.sec); state.idx[found.sec] = found.k; renderBrowse(false); openDetail();
     return true;
