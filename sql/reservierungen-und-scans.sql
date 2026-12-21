@@ -74,15 +74,6 @@ returns void language sql security definer set search_path = public as $$
   where id = p_id and public.ammodo_code_ok(code);
 $$;
 
--- Für das Wochen-Update: alle Einträge seit einem Zeitpunkt
-create or replace function public.reservierungen_liste(code text, seit timestamptz)
-returns setof public.reservierungen language sql security definer set search_path = public as $$
-  select * from public.reservierungen r
-  where public.ammodo_code_ok(code)
-    and (r.created_at >= seit or (r.art = 'melden' and r.erledigt_at is null and r.gueltig_bis > now()))
-  order by r.created_at;
-$$;
-
 -- Datenschutz: nach 30 Tagen löschen (Wartelisten nach 90 Tagen). Wer dem Wochen-Newsletter
 -- zugestimmt hat, bleibt mit Name und E-Mail für den Newsletter, die Telefonnummer wird entfernt.
 create or replace function public.reservierungen_aufraeumen(code text)
@@ -121,9 +112,9 @@ language sql security definer set search_path = public as $$
 $$;
 
 revoke all on function public.reservierungen_offen(text), public.reservierung_erledigt(text, uuid),
-  public.reservierungen_liste(text, timestamptz), public.reservierungen_aufraeumen(text), public.scans_zaehlen(text, timestamptz) from public;
+public.reservierungen_aufraeumen(text), public.scans_zaehlen(text, timestamptz) from public;
 grant execute on function public.reservierungen_offen(text), public.reservierung_erledigt(text, uuid),
-  public.reservierungen_liste(text, timestamptz), public.reservierungen_aufraeumen(text), public.scans_zaehlen(text, timestamptz) to anon;
+public.reservierungen_aufraeumen(text), public.scans_zaehlen(text, timestamptz) to anon;
 
 -- Supabase die neuen Tabellen und Funktionen sofort bekannt machen
 notify pgrst, 'reload schema';
