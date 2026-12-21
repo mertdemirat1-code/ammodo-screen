@@ -278,9 +278,9 @@ input, textarea { font: inherit; color: inherit; }
 .w-slide[data-on="true"] .w-frame img { transform: scale(1.07); }
 .w-text { display: flex; flex-direction: column; justify-content: space-between; padding: 6vh 4.5vw 6vh 2.5vw; min-width: 0; }
 .w-top { display: flex; justify-content: space-between; align-items: center; font-size: 1.15vw; letter-spacing: .14em; text-transform: uppercase; font-weight: 600; color: var(--mid); }
-.w-kick { font-size: 6.6vw; font-weight: 600; font-variation-settings: 'wdth' 112; letter-spacing: -.015em; line-height: .9; margin: 0; }
+.w-kick { font-size: 5.3vw; font-weight: 600; font-variation-settings: 'wdth' 112; letter-spacing: -.015em; line-height: .9; margin: 0; }
 .w-sub { margin: 1.4vh 0 0; font-size: 1.5vw; color: var(--mid); }
-.w-brand { margin: 0; font-size: 1.25vw; letter-spacing: .14em; text-transform: uppercase; font-weight: 600; }
+.w-brand { margin: 4vh 0 0; font-size: 1.25vw; letter-spacing: .14em; text-transform: uppercase; font-weight: 600; }
 .w-name { margin: .8vh 0 0; font-family: var(--serif); font-size: 4.6vw; line-height: .98; }
 .w-color { margin: .6vh 0 0; font-size: 1.6vw; color: var(--mid); }
 .w-hook { margin: 3.2vh 0 0; font-family: var(--serif); font-style: italic; font-size: 2.15vw; line-height: 1.22; max-width: 22em; text-wrap: balance; }
@@ -1504,7 +1504,8 @@ input, textarea { font: inherit; color: inherit; }
   }
   function itemLink(it) { return location.origin + location.pathname + '#teil=' + encodeURIComponent(it.id); }
   function hookOf(it) {
-    var t = (it.story || '').split(/\n\s*\n/)[0] || '';
+    var t = ((it.story || '').split(/\n\s*\n/)[0] || '').trim();
+    if (t.length <= 140) return t;
     var m = t.match(/^.*?[.!?](\s|$)/); return (m ? m[0] : t).trim();
   }
   function winSlide(sec, it) {
@@ -1513,7 +1514,7 @@ input, textarea { font: inherit; color: inherit; }
       '<div class="w-art"><div class="w-frame">' + (it.image ? '<img src="' + esc(it.image) + '" alt="">' : '') + '</div></div>' +
       '<div class="w-text"><div>' +
         '<div class="w-top"><span>' + esc(shop) + '</span><span class="mark-name">AMMODO</span></div>' +
-        '<h2 class="w-kick" style="margin-top:7vh">' + (hot ? 'THE HOTTEST' : 'UNDER THE RADAR') + '</h2>' +
+        '<h2 class="w-kick" style="margin-top:6vh">' + (hot ? 'THE HOTTEST' : 'UNDER THE RADAR') + '</h2>' +
         '<p class="w-sub">' + (hot ? 'Unser angesagtester Artikel.' : 'Die besten Fundstücke sind nicht immer die offensichtlichsten.') + '</p>' +
       '</div><div>' +
         (it.brand ? '<p class="w-brand">' + esc(it.brand) + '</p>' : '') +
