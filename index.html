@@ -643,7 +643,7 @@ input, textarea { font: inherit; color: inherit; }
     for (var k = 0; k < 21; k++) {
       var x = new Date(d.getTime() + k * 864e5); if (x.getDay() === 0) continue;
       o += '<option value="' + x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0') + '">' +
-        x.toLocaleDateString('de-AT', { weekday: 'long', day: 'numeric', month: 'long' }) + '</option>';
+        (k === 0 ? 'Heute, ' : k === 1 ? 'Morgen, ' : '') + x.toLocaleDateString('de-AT', { weekday: 'short', day: 'numeric', month: 'numeric' }) + '</option>';
     }
     return o;
   }
