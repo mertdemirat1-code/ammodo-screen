@@ -4,6 +4,7 @@
 //   node tools/wochenimport.mjs <datei> --auswahl            nur rechnen und die Auswahl als JSON zeigen, nichts speichern
 //   node tools/wochenimport.mjs <datei> [--bild ART=URL ...]  rechnen, verschlüsseln und speichern
 //   Optional: --woche 2026-W51 (sonst die letzte abgeschlossene Woche)
+//   Optional: --nos "Art.-Nr.,Modell" ergänzt die Dauerartikel-Liste (Never out of Stock)
 //
 // Braucht zwei Umgebungsvariablen:
 //   AMMODO_AUTO        Passwort des Logins "auto" (öffnet die verschlüsselten Daten)
@@ -178,6 +179,8 @@ old = old || {};
 // Never-out-of-Stock: Dauerartikel nie als "The Hottest". Liste liegt verschlüsselt im Dashboard (old.nos),
 // dazu gilt: ab 50 Stück Bestand wie ein Dauerartikel behandeln.
 const nos = Array.isArray(old.nos) ? old.nos.map(String) : [];
+// --nos "A,B" ergänzt die Dauerartikel-Liste dauerhaft
+argv.forEach((a, i) => { if (argv[i - 1] === '--nos') a.split(',').map((x) => x.trim()).filter(Boolean).forEach((x) => { if (!nos.includes(x)) nos.push(x); }); });
 const nk = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 const isNos = (r) => (r.stock != null && r.stock >= 50) || nos.some((n) => { const k = nk(n); return k && (nk(r.artNo) === k || nk(r.brand + r.artNo).includes(k) || nk(r.artNo).startsWith(k)); });
 const nosOut = bestAll.filter(isNos);
