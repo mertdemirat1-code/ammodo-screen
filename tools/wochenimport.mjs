@@ -1,10 +1,14 @@
 // Ammodo Wochenimport: Advarics-Export (xlsx/csv) -> Läufer, Penner, Fokus, Screen-Auswahl -> Supabase.
-// Rechnet dasselbe wie die Import-Box im Dashboard.
 //
-//   node tools/wochenimport.mjs <datei> --auswahl            nur rechnen und die Auswahl als JSON zeigen, nichts speichern
-//   node tools/wochenimport.mjs <datei> [--bild ART=URL ...]  rechnen, verschlüsseln und speichern
+//   node tools/wochenimport.mjs <datei> --auswahl             nur rechnen und die Auswahl als JSON zeigen, nichts speichern
+//   node tools/wochenimport.mjs <datei> [--extras datei.json]  rechnen, verschlüsseln und speichern
+//   node tools/wochenimport.mjs --nachtragen --extras datei.json [--auswahl]
+//        ohne Excel: Bild, Name, Farbe, Text oder "passt" der laufenden Woche ändern (mit --auswahl nur zeigen)
+//   Einzeln geht auch: --bild ID=URL  --name ID=Name  --farbe ID=Name  --text ID=Text
 //   Optional: --woche 2026-W51 (sonst die letzte abgeschlossene Woche)
 //   Optional: --nos "Art.-Nr.,Modell" ergänzt die Dauerartikel-Liste (Never out of Stock)
+//
+// extras.json: { "<ID>": { "name", "farbe", "farbnr", "text", "bild", "passt": [{ "art", "name", "bild" }] } }
 //
 // Braucht zwei Umgebungsvariablen:
 //   AMMODO_AUTO        Passwort des Logins "auto" (öffnet die verschlüsselten Daten)
@@ -12,26 +16,26 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { webcrypto as c } from 'node:crypto';
 
 const require = createRequire(import.meta.url);
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SB_URL = 'https://bsxckavgvethfgkivbli.supabase.co', SB_KEY = 'sb_publishable_gE14Y4XTGvDb14Cz6lFT5g_TMYfKztQ', SB_STORE = 'sagmeister';
 const S = c.subtle, EC = { name: 'ECDH', namedCurve: 'P-256' }, WEEK = 7 * 864e5;
 const b64 = (u) => Buffer.from(u).toString('base64'), ub = (x) => new Uint8Array(Buffer.from(x, 'base64'));
 
 // ---------- Argumente ----------
 const argv = process.argv.slice(2);
-const VALUE_OPTS = ['--bild', '--farbe', '--text', '--extras', '--woche', '--nos', '--geschaeft'];
+const VALUE_OPTS = ['--bild', '--name', '--farbe', '--text', '--extras', '--woche', '--nos', '--geschaeft'];
 const file = argv.find((a, i) => !a.startsWith('--') && !VALUE_OPTS.includes(argv[i - 1]));
 const optPairs = (name) => argv.flatMap((a, i) => { if (argv[i - 1] !== name) return []; const k = a.indexOf('='); return k > 0 ? [[a.slice(0, k), a.slice(k + 1)]] : []; });
 const optVal = (name) => { const i = argv.indexOf(name); return i > -1 ? argv[i + 1] : ''; };
 const onlyPick = argv.includes('--auswahl');
 const wIdx = argv.indexOf('--woche');
 const forcedWeek = wIdx > -1 ? argv[wIdx + 1] : '';
-const images = {};
-argv.forEach((a, i) => { if (argv[i - 1] === '--bild') { const k = a.indexOf('='); if (k > 0) images[a.slice(0, k)] = a.slice(k + 1); } });
-if (!file) { console.error('Datei fehlt.'); process.exit(1); }
+const patchOnly = argv.includes('--nachtragen');
+if (!file && !patchOnly) { console.error('Datei fehlt.'); process.exit(1); }
 
 // ---------- Kalenderwochen ----------
 function isoMonday(id) { const m = /^(\d{4})-W(\d{1,2})$/.exec(String(id || '')); if (!m) return null; const j4 = Date.UTC(+m[1], 0, 4), day = (new Date(j4).getUTCDay() + 6) % 7; return j4 - day * 864e5 + (+m[2] - 1) * WEEK; }
@@ -65,87 +69,96 @@ const normH = (s) => String(s ?? '').toLowerCase().replace(/ä/g, 'ae').replace(
 function guessMap(headers) {
   const hs = headers.map(normH), map = {}, used = {};
   for (const [f, al] of FIELDS) for (const a of al) { const k = hs.indexOf(normH(a)); if (k > -1 && !used[k]) { map[f] = k; used[k] = 1; break; } }
-  for (const [f, al] of FIELDS) { if (map[f] != null) continue; for (const a0 of al) { const a = normH(a0); if (a.length < 5) continue; const k = hs.findIndex((h, i) => !used[i] && h.includes(a)); if (k > -1) { map[f] = k; used[k] = 1; break; } } }
+  // Das Verkaufsdatum nur bei exaktem Namen nehmen, sonst landet z. B. "Datum letzter Eingang" hier und alles zählt als 0 verkauft.
+  for (const [f, al] of FIELDS) { if (map[f] != null || f === 'date') continue; for (const a0 of al) { const a = normH(a0); if (a.length < 5) continue; const k = hs.findIndex((h, i) => !used[i] && h.includes(a)); if (k > -1) { map[f] = k; used[k] = 1; break; } } }
   return map;
 }
 function toNum(v) { if (typeof v === 'number') return isFinite(v) ? v : null; let s = String(v ?? '').trim().replace(/[€\s%]/g, ''); if (!s) return null; if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); else if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); const n = Number(s); return isFinite(n) ? n : null; }
-function toDate(v) { if (v == null || v === '') return null; if (v instanceof Date) return Date.UTC(v.getFullYear(), v.getMonth(), v.getDate()); if (typeof v === 'number') return v > 20000 && v < 80000 ? Math.round((v - 25569) * 864e5) : null; let m = /^(\d{1,2})\.(\d{1,2})\.(\d{2,4})/.exec(String(v).trim()); if (m) { let y = +m[3]; if (y < 100) y += 2000; return Date.UTC(y, +m[2] - 1, +m[1]); } m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v)); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : null; }
+function toDate(v) { if (v == null || v === '') return null; if (v instanceof Date) { v = new Date(v.getTime() + 60000); return Date.UTC(v.getFullYear(), v.getMonth(), v.getDate()); } if (typeof v === 'number') return v > 20000 && v < 80000 ? Math.round((v - 25569) * 864e5) : null; let m = /^(\d{1,2})\.(\d{1,2})\.(\d{2,4})/.exec(String(v).trim()); if (m) { let y = +m[3]; if (y < 100) y += 2000; return Date.UTC(y, +m[2] - 1, +m[1]); } m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v)); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : null; }
 function sizeSort(a, b) { const L = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL'], x = L.indexOf(a.toUpperCase()), y = L.indexOf(b.toUpperCase()); if (x > -1 && y > -1) return x - y; const n = parseFloat(a.replace(',', '.')), k = parseFloat(b.replace(',', '.')); if (isFinite(n) && isFinite(k)) return n - k; return a < b ? -1 : a > b ? 1 : 0; }
 // Nicht auf den Screen: Gutscheine, Maßanfertigung, Dienstleistungen
-const EXCLUDE = /gutschein|ma(ss|ß)\b|\bma(ss|ß)|änderung|aenderung|reparatur|dienstleistung|service|verpackung|tasche geschenk/i;
+const EXCLUDE = /gutschein|(^|[^a-zäöüß])ma(ss|ß)(?![a-zäöüß])|(^|[^a-zäöüß])ma(ss|ß)-?(anzug|hemd|sakko|hose|mantel|konfektion|anfertigung)|änderung|aenderung|reparatur|dienstleistung|service|verpackung|tasche geschenk/i;
 const prettyCat = (s) => String(s || '').replace(/\bKA\b/, 'Kurzarm').replace(/\bLA\b/, 'Langarm').trim();
 const rid = (r) => String(r.artNo || r.name);
 
-// ---------- Datei lesen ----------
-const XLSX = require('xlsx');
-const wb = XLSX.readFile(file, { cellDates: true });
-let rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' })
-  .filter((r) => Array.isArray(r) && r.some((x) => String(x).trim() !== ''));
-const allAl = FIELDS.flatMap(([, al]) => al.map(normH));
-let hi = 0, bestN = 0;
-rows.slice(0, 15).forEach((r, i) => { const n = r.filter((x) => { const h = normH(x); return h && allAl.some((a) => h === a || (a.length >= 5 && h.includes(a))); }).length; if (n > bestN) { bestN = n; hi = i; } });
-const headers = rows[hi].map((x, i) => String(x).trim() || 'Spalte ' + (i + 1));
-const map = guessMap(headers);
-rows = rows.slice(hi + 1);
-const cell = (r, f) => (map[f] == null ? '' : r[map[f]]);
-if (map.art == null && map.name == null) throw new Error('Spalte für Artikel nicht erkannt: ' + headers.join(' | '));
-if (map.sold == null) throw new Error('Spalte für verkaufte Menge nicht erkannt: ' + headers.join(' | '));
-
-// ---------- Rechnen ----------
-const weekId = forcedWeek || defaultWeek();
-const ws = isoMonday(weekId), we = ws + 6 * 864e5;
-const arts = {}, order = [];
-let skipped = 0;
-for (const r of rows) {
-  const st = String(cell(r, 'store')).trim();
-  if (/aquarium/i.test(st)) continue;
-  const art = String(cell(r, 'art')).trim(), name = String(cell(r, 'name')).trim(), brand = String(cell(r, 'brand')).trim(), cat = String(cell(r, 'category')).trim();
-  const key = (brand + '|' + (art || name)); if (!art && !name) continue;
-  if (EXCLUDE.test(cat) || EXCLUDE.test(name) || /^sagmeister$/i.test(brand)) { skipped++; continue; }
-  let a = arts[key];
-  if (!a) { a = arts[key] = { artNo: art, name: name || prettyCat(cat) || art, brand, color: '', category: prettyCat(cat), sold: 0, revenue: 0, stockBy: {}, sizes: {}, ek: null, vk: null, inDate: null, lastSale: null }; order.push(key); }
-  const col = String(cell(r, 'color')).trim(); if (col && !a.color) a.color = col;
-  const d = map.date != null ? toDate(cell(r, 'date')) : null, inWeek = d == null || (d >= ws && d <= we), sold = toNum(cell(r, 'sold')) || 0;
-  if (inWeek) { a.sold += sold; a.revenue += toNum(cell(r, 'revenue')) || 0; }
-  const size = map.size != null ? String(cell(r, 'size')).trim() : ''; if (size && size !== '-') a.sizes[size] = 1;
-  if (map.stock != null) { const sv = toNum(cell(r, 'stock')); if (sv != null) a.stockBy[st + '|' + size] = sv; }
-  const ek = toNum(cell(r, 'ek')); if (ek > 0) a.ek = ek;
-  const vk = toNum(cell(r, 'vk')); if (vk > 0) a.vk = vk;
-  const ind = toDate(cell(r, 'inDate')); if (ind != null && (a.inDate == null || ind > a.inDate)) a.inDate = ind;
-  const ls = toDate(cell(r, 'lastSale')); if (ls != null && (a.lastSale == null || ls > a.lastSale)) a.lastSale = ls;
+// ---------- Datei lesen und rechnen ----------
+function readExport() {
+  const XLSX = require('xlsx');
+  const wb = XLSX.readFile(file, { cellDates: true });
+  let rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' })
+    .filter((r) => Array.isArray(r) && r.some((x) => String(x).trim() !== ''));
+  if (rows.length < 2) throw new Error('Die Datei ist leer.');
+  const allAl = FIELDS.flatMap(([, al]) => al.map(normH));
+  let hi = 0, bestN = 0;
+  rows.slice(0, 15).forEach((r, i) => { const n = r.filter((x) => { const h = normH(x); return h && allAl.some((a) => h === a || (a.length >= 5 && h.includes(a))); }).length; if (n > bestN) { bestN = n; hi = i; } });
+  const headers = rows[hi].map((x, i) => String(x).trim() || 'Spalte ' + (i + 1));
+  const map = guessMap(headers);
+  rows = rows.slice(hi + 1);
+  if (map.art == null && map.name == null) throw new Error('Spalte für Artikel nicht erkannt: ' + headers.join(' | '));
+  if (map.sold == null) throw new Error('Spalte für verkaufte Menge nicht erkannt: ' + headers.join(' | '));
+  return { rows, headers, map };
 }
-const list = order.map((k) => {
-  const a = arts[k]; let stock = null; const sz = {};
-  for (const [sk, v] of Object.entries(a.stockBy)) { const s = sk.split('|')[1]; stock = (stock || 0) + v; if (s) sz[s] = (sz[s] || 0) + v; }
-  const row = { artNo: a.artNo, name: a.name, brand: a.brand, color: a.color, category: a.category, sold: Math.round(a.sold), stock: stock == null ? null : Math.round(stock) };
-  if (a.revenue) row.revenue = Math.round(a.revenue);
-  const price = a.vk || (a.sold > 0 && a.revenue ? a.revenue / a.sold : null); if (price) row.price = Math.round(price);
-  if (stock != null && a.ek) row.stockValue = Math.round(stock * a.ek);
-  if (stock != null && a.sold + stock > 0) row.sellThrough = Math.round((a.sold / (a.sold + stock)) * 100) / 100;
-  const all = Object.keys(a.sizes).sort(sizeSort);
-  if (all.length && map.stock != null) row.sizes = { all, available: all.filter((s) => (sz[s] || 0) > 0) };
-  if (a.inDate != null) { row.since = fmtD(a.inDate); row._in = a.inDate; }
-  if (a.lastSale != null) row.lastSale = fmtD(a.lastSale);
-  row._rev = a.revenue;
-  return row;
-});
-// Läufer: echte Verkäufe mit Umsatz (keine Gratis-Abgaben)
-const bestAll = list.filter((r) => r.sold > 0 && r._rev > 0).sort((a, b) => b.sold - a.sold || (b.revenue || 0) - (a.revenue || 0));
-const best = bestAll.slice(0, 3);
-best.forEach((r) => { if (r.stock != null && r.stock <= 3) r.note = 'fast ausverkauft, nachbestellen prüfen'; });
-const bestIds = best.map(rid), cut = we - 14 * 864e5;
-// Penner: Bestand da, kaum verkauft, nicht neu eingetroffen. Enthält die Datei nur verkaufte Artikel,
-// sind das die langsamsten Teile mit dem meisten Bestand.
-// Enthält die Datei auch unverkaufte Lagerartikel (ganzer Saisonbestand), zählen die als echte Penner mit.
-const fullStock = rows.some((r) => (toNum(cell(r, 'sold')) || 0) === 0);
-const cand = list.filter((r) => r.stock > 0 && !bestIds.includes(rid(r)) && !(r._in != null && r._in > cut) && (fullStock || r._rev > 0));
-let slow = cand.filter((r) => r.sold <= 1);
-if (!slow.length) slow = cand.slice().sort((a, b) => (a.sellThrough || 0) - (b.sellThrough || 0)).slice(0, 10);
-// Gebundenes Geld: Bestand x EK, ohne EK Bestand x Verkaufspreis. Kinder- und Wohnartikel nicht als Hidden Gem.
-const bound = (r) => (r.stockValue != null ? r.stockValue : (r.stock || 0) * (r.price || 0));
-const pen = slow.filter((r) => !/kids|kinder|\bb\+k\b|home/i.test(r.brand + ' ' + r.category)).sort((a, b) => bound(b) - bound(a)).slice(0, 6);
-list.forEach((r) => { delete r._in; delete r._rev; });
-const onlySold = !rows.some((r) => (toNum(cell(r, 'sold')) || 0) === 0);
+// Bestand und Größen einer Farbe. stockBy: "Filiale|Größe" -> Stück
+function colourView(col, hasStock) {
+  const sz = {}, filialen = {};
+  for (const [k, v] of Object.entries(col.stockBy)) {
+    const [st, s] = k.split('|'); if (!s) continue; sz[s] = (sz[s] || 0) + v;
+    if (v > 0) (filialen[st || '?'] = filialen[st || '?'] || []).push(s);
+  }
+  const all = Object.keys(col.sizes).sort(sizeSort);
+  Object.values(filialen).forEach((l) => l.sort(sizeSort));
+  return { sizes: all.length && hasStock ? { all, available: all.filter((s) => (sz[s] || 0) > 0) } : null, filialen };
+}
+function compute({ rows, map }, ws, we) {
+  const cell = (r, f) => (map[f] == null ? '' : r[map[f]]);
+  const arts = {}, order = [];
+  let skipped = 0, rawSold = 0, weekSold = 0;
+  for (const r of rows) {
+    const st = String(cell(r, 'store')).trim();
+    if (/aquarium/i.test(st)) continue;
+    const art = String(cell(r, 'art')).trim(), name = String(cell(r, 'name')).trim(), brand = String(cell(r, 'brand')).trim(), cat = String(cell(r, 'category')).trim();
+    const key = (brand + '|' + (art || name)); if (!art && !name) continue;
+    if (EXCLUDE.test(cat) || EXCLUDE.test(name) || /^sagmeister$/i.test(brand)) { skipped++; continue; }
+    let a = arts[key];
+    if (!a) { a = arts[key] = { artNo: art, name: name || prettyCat(cat) || art, brand, category: prettyCat(cat), sold: 0, revenue: 0, cols: {}, ek: null, vk: null, inDate: null, lastSale: null }; order.push(key); }
+    // Jede Farbe getrennt zählen: Größen einer anderen Farbe dürfen nicht beim gezeigten Teil auftauchen.
+    const cn = String(cell(r, 'color')).trim(), col = (a.cols[cn] = a.cols[cn] || { sold: 0, stockBy: {}, sizes: {} });
+    const d = map.date != null ? toDate(cell(r, 'date')) : null, inWeek = d == null || (d >= ws && d <= we), sold = toNum(cell(r, 'sold')) || 0;
+    rawSold += Math.max(0, sold);
+    if (inWeek) { a.sold += sold; col.sold += sold; a.revenue += toNum(cell(r, 'revenue')) || 0; weekSold += Math.max(0, sold); }
+    let size = map.size != null ? String(cell(r, 'size')).trim() : ''; if (size === '-') size = ''; if (size) col.sizes[size] = 1;
+    if (map.stock != null) { const sv = toNum(cell(r, 'stock')); if (sv != null) col.stockBy[st + '|' + size] = sv; }
+    const ek = toNum(cell(r, 'ek')); if (ek > 0) a.ek = ek;
+    const vk = toNum(cell(r, 'vk')); if (vk > 0) a.vk = vk;
+    const ind = toDate(cell(r, 'inDate')); if (ind != null && (a.inDate == null || ind > a.inDate)) a.inDate = ind;
+    const ls = toDate(cell(r, 'lastSale')); if (ls != null && (a.lastSale == null || ls > a.lastSale)) a.lastSale = ls;
+  }
+  if (rawSold > 0 && weekSold === 0) throw new Error('In der Woche ' + fmtD(ws) + ' bis ' + fmtD(we) + ' steht kein einziger Verkauf in der Datei. Falsche Woche exportiert? Sonst --woche angeben.');
+  const list = order.map((k) => {
+    const a = arts[k], hasStock = map.stock != null;
+    const cols = Object.entries(a.cols).map(([farbe, c]) => { const v = Object.values(c.stockBy); return { farbe, sold: Math.round(c.sold), stock: v.length ? Math.round(v.reduce((s, x) => s + x, 0)) : null, ...colourView(c, hasStock) }; });
+    // Hauptfarbe: am meisten verkauft, aber nur wenn sie noch da ist
+    cols.sort((x, y) => (y.stock > 0) - (x.stock > 0) || y.sold - x.sold || (y.stock || 0) - (x.stock || 0));
+    const known = cols.filter((c) => c.stock != null), stock = known.length ? known.reduce((s, c) => s + c.stock, 0) : null;
+    const row = { artNo: a.artNo, name: a.name, brand: a.brand, category: a.category, sold: Math.round(a.sold), stock };
+    setColour(row, cols[0]); row._cols = cols;
+    if (a.revenue) row.revenue = Math.round(a.revenue);
+    const price = a.vk || (a.sold > 0 && a.revenue ? a.revenue / a.sold : null); if (price) row.price = Math.round(price);
+    if (stock != null && a.ek) row.stockValue = Math.round(stock * a.ek);
+    if (stock != null && a.sold + stock > 0) row.sellThrough = Math.round((a.sold / (a.sold + stock)) * 100) / 100;
+    if (a.inDate != null) { row.since = fmtD(a.inDate); row._in = a.inDate; }
+    if (a.lastSale != null) row.lastSale = fmtD(a.lastSale);
+    row._rev = a.revenue;
+    return row;
+  });
+  // Ganzer Bestand oder nur Verkauftes? Einzelne 0-Zeilen (Verkauf + Retoure) machen noch keine Lagerliste.
+  const zero = rows.filter((r) => (toNum(cell(r, 'sold')) || 0) === 0).length;
+  return { list, skipped, fullStock: zero >= rows.length * 0.2 };
+}
+function setColour(row, c) { row.color = c ? c.farbe : ''; if (c && c.sizes) row.sizes = c.sizes; else delete row.sizes; if (c && Object.keys(c.filialen).length) row.filialen = c.filialen; else delete row.filialen; }
+const weekId = forcedWeek || defaultWeek();
+if (isoMonday(weekId) == null) throw new Error('--woche bitte so angeben: 2026-W51');
+const ws = isoMonday(weekId), we = ws + 6 * 864e5;
 
 // ---------- Tresor ----------
 async function kdf(pw, salt, it) { const b = await S.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']); return S.deriveKey({ name: 'PBKDF2', salt, iterations: it, hash: 'SHA-256' }, b, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); }
@@ -177,29 +190,69 @@ async function sbSave(art, inhalt) {
 // ---------- Zusammenbauen ----------
 const { priv, pub } = await privKey();
 let old = null;
-const blob = await sbRow('admin').catch(() => null);
+// Schlägt das Lesen fehl, wird abgebrochen: sonst würden Verlauf, Bilder und Texte mit einem alten Stand überschrieben.
+const blob = await sbRow('admin');
 if (blob) old = await decryptBlob(blob, priv);
 else old = await decryptBlob(JSON.parse(fs.readFileSync(path.join(ROOT, 'admin.enc.json'), 'utf8')), priv);
 old = old || {};
-// Never-out-of-Stock: Dauerartikel nie als "The Hottest". Liste liegt verschlüsselt im Dashboard (old.nos),
+// Zusatzangaben je Artikel (Name, Farbname, Beschreibung, Bild, "Das passt dazu") bleiben verschlüsselt gespeichert
+// und werden jede Woche wieder verwendet, wenn der Artikel erneut ausgewählt wird.
+const extras = old.extras && typeof old.extras === 'object' ? old.extras : {};
+const ex = (k) => (extras[k] = extras[k] || {});
+for (const f of ['bild', 'name', 'farbe', 'text']) for (const [k, v] of optPairs('--' + f)) ex(k)[f] = f === 'text' ? v.replace(/\\n/g, '\n') : v;
+if (optVal('--extras')) { const j = JSON.parse(fs.readFileSync(optVal('--extras'), 'utf8')); for (const [k, v] of Object.entries(j)) Object.assign(ex(k), v); }
+const exOf = (r) => extras[rid(r)] || {};
+const storeName = optVal('--geschaeft') || old.storeName || 'Sagmeister Der Mann';
+const titleOf = (r) => exOf(r).name || r.name;
+// Farbe für Menschen: der Farbname, nie eine nackte Farbnummer
+const colourName = (r) => exOf(r).farbe || (/\d/.test(r.color || '') ? '' : r.color || '');
+
+if (patchOnly) { await patchWeek(); process.exit(0); }
+
+const exp = readExport(), { map, headers } = exp;
+const { list, skipped, fullStock } = compute(exp, ws, we), onlySold = !fullStock;
+// Legt das gespeicherte Bild eine bestimmte Farbe fest (extras.farbnr), gelten deren Größen.
+list.forEach((r) => { const n = exOf(r).farbnr, c = n && r._cols.find((x) => String(x.farbe) === String(n)); if (c) setColour(r, c); });
+
+// Never-out-of-Stock: Dauerartikel nie auf den Screen. Liste liegt verschlüsselt in old.nos,
 // dazu gilt: ab 50 Stück Bestand wie ein Dauerartikel behandeln.
 const nos = Array.isArray(old.nos) ? old.nos.map(String) : [];
-// --nos "A,B" ergänzt die Dauerartikel-Liste dauerhaft
 argv.forEach((a, i) => { if (argv[i - 1] === '--nos') a.split(',').map((x) => x.trim()).filter(Boolean).forEach((x) => { if (!nos.includes(x)) nos.push(x); }); });
 const nk = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 const isNos = (r) => (r.stock != null && r.stock >= 50) || nos.some((n) => { const k = nk(n); return k && (nk(r.artNo) === k || nk(r.brand + r.artNo).includes(k) || nk(r.artNo).startsWith(k)); });
-const nosOut = bestAll.filter(isNos);
-const bestF = bestAll.filter((r) => !isNos(r));
-best.length = 0; best.push(...bestF.slice(0, 3));
-best.forEach((r) => { if (r.stock != null && r.stock <= 3) r.note = 'fast ausverkauft, nachbestellen prüfen'; });
 const hist = (old.history || []).filter((h) => h && h.week !== weekId);
-const paused = (id) => hist.some((h) => { const d = wkDiff(weekId, h.week); return d > 0 && d <= 6 && ((h.hot && String(h.hot.id) === id) || (h.radar && String(h.radar.id) === id)); });
+const lastShown = (id) => Math.min(...hist.filter((h) => [h.hot, h.radar].some((x) => x && String(x.id) === id)).map((h) => wkDiff(weekId, h.week)).filter((d) => d > 0), Infinity);
+const paused = (r) => lastShown(rid(r)) <= 6;
+// Sind alle Kandidaten in der 6-Wochen-Pause, kommt der, der am längsten nicht dran war. Sonst bliebe der Screen stehen.
+const pick = (l) => l.find((r) => !paused(r)) || l.slice().sort((a, b) => lastShown(rid(b)) - lastShown(rid(a)))[0] || null;
+const warnungen = [];
+
+// Läufer: echte Verkäufe mit Umsatz (keine Gratis-Abgaben), ohne Dauerartikel
+const bestAll = list.filter((r) => r.sold > 0 && r._rev > 0).sort((a, b) => b.sold - a.sold || (b.revenue || 0) - (a.revenue || 0));
+const nosOut = bestAll.filter(isNos), bestF = bestAll.filter((r) => !isNos(r));
+const best = bestF.slice(0, 3);
 // Ausverkaufte Serien nie als Hottest: der Kunde soll das Teil anprobieren können.
-const inStock = (r) => map.stock == null || r.stock == null || r.stock > 0;
-const hot = bestF.find((r) => !paused(rid(r)) && inStock(r)) || null;
-const rad = pen.find((r) => !paused(rid(r))) || null;
-const penShown = pen.slice(0, 3); if (rad && !penShown.some((r) => rid(r) === rid(rad))) penShown[2] = rad;
-const bestShown = best.slice(); if (hot && !bestShown.some((r) => rid(r) === rid(hot))) bestShown[2] = hot;
+const inStock = (r) => map.stock == null || r.stock == null || (r.stock > 0 && (!r.sizes || r.sizes.available.length > 0));
+const NOT_MATCH = /kids|kinder|\bb\+k\b|home/i;
+const hotL = bestF.filter((r) => inStock(r) && !NOT_MATCH.test(r.brand + ' ' + r.category));
+const hot = pick(hotL);
+if (hot && paused(hot)) warnungen.push('Alle Läufer waren in den letzten 6 Wochen schon dran, einer wiederholt sich.');
+
+// Penner: Bestand da, kaum verkauft, nicht neu eingetroffen. Enthält die Datei nur verkaufte Artikel,
+// sind das die langsamsten Teile mit dem meisten Bestand.
+const bestIds = [...best, hot].filter(Boolean).map(rid), fresh = we - 14 * 864e5;
+const cand = list.filter((r) => r.stock > 0 && !bestIds.includes(rid(r)) && !isNos(r) && !(r._in != null && r._in > fresh) && (fullStock || r._rev > 0));
+let slow = cand.filter((r) => r.sold <= 1);
+if (!slow.length) slow = cand.slice().sort((a, b) => (a.sellThrough || 0) - (b.sellThrough || 0)).slice(0, 10);
+// Gebundenes Geld: Bestand x EK, ohne EK Bestand x Verkaufspreis. Kinder- und Wohnartikel nicht als Hidden Gem.
+const bound = (r) => (r.stockValue != null ? r.stockValue : (r.stock || 0) * (r.price || 0));
+const pen = slow.filter((r) => !NOT_MATCH.test(r.brand + ' ' + r.category)).sort((a, b) => bound(b) - bound(a));
+const rad = pick(pen.filter(inStock));
+if (rad && paused(rad)) warnungen.push('Alle Hidden Gems waren in den letzten 6 Wochen schon dran, eines wiederholt sich.');
+if (!hot || !rad) warnungen.push('Kein passender Artikel für ' + (!hot ? 'The Hottest' : 'Under the Radar') + ' gefunden. Der Screen bleibt auf der alten Woche.');
+const penShown = pen.slice(0, 3); if (rad && !penShown.some((r) => rid(r) === rid(rad))) penShown[Math.min(2, penShown.length)] = rad;
+const bestShown = best.slice(); if (hot && !bestShown.some((r) => rid(r) === rid(hot))) bestShown[Math.min(2, bestShown.length)] = hot;
+bestShown.forEach((r) => { if (r.stock != null && r.stock <= 3) r.note = 'fast ausverkauft, nachbestellen prüfen'; });
 
 // "Das passt dazu": Kandidaten aus dem Sortiment, die zum Hauptartikel passen (andere Warengruppe, auf Lager).
 // Die Montagsaufgabe wählt daraus 2-3 nach Farbe/Stil aus und gibt sie mit --extras als "passt" mit.
@@ -213,7 +266,6 @@ const groupOf = (r) => { const t = (r.category || '') + ' ' + (r.name || ''); co
 const GOES = { sakko: ['hose', 'hemd', 'strick', 'shirt', 'acc', 'schuh'], mantel: ['strick', 'hose', 'acc', 'hemd', 'schuh'], strick: ['hose', 'hemd', 'sakko', 'mantel', 'acc'],
   hemd: ['hose', 'sakko', 'strick', 'acc'], shirt: ['hose', 'sakko', 'mantel', 'strick'], hose: ['hemd', 'strick', 'sakko', 'shirt', 'schuh', 'acc'],
   schuh: ['hose', 'sakko', 'strick'], acc: ['sakko', 'mantel', 'strick', 'hemd'], sonst: ['hose', 'hemd', 'strick', 'sakko'] };
-const NOT_MATCH = /kids|kinder|\bb\+k\b|home/i;
 function matchCands(main) {
   if (!main) return [];
   const want = GOES[groupOf(main)] || GOES.sonst, per = {};
@@ -222,56 +274,80 @@ function matchCands(main) {
     .filter((r) => { const g = groupOf(r); per[g] = (per[g] || 0) + 1; return per[g] <= 3; }).slice(0, 10)
     .map((r) => ({ id: rid(r), brand: r.brand, warengruppe: r.category, farbe: r.color, price: r.price, stock: r.stock }));
 }
-const pickInfo = (r) => r && { artNo: r.artNo, brand: r.brand, category: r.category, color: r.color, price: r.price, sold: r.sold, stock: r.stock };
+const pickInfo = (r) => r && { id: rid(r), name: titleOf(r),  brand: r.brand, category: r.category, color: r.color, price: r.price, sold: r.sold, stock: r.stock, groessen: r.sizes ? r.sizes.available : [],
+  ...(r._cols && r._cols.length > 1 ? { farben: r._cols.map((c) => ({ farbe: c.farbe, sold: c.sold, stock: c.stock })) } : {}),
+  gespeichert: ['name', 'farbe', 'text', 'bild', 'passt'].filter((k) => { const v = exOf(r)[k]; return Array.isArray(v) ? v.length : v; }) };
 if (onlyPick) {
-  console.log(JSON.stringify({ woche: weekId, spalten: Object.fromEntries(Object.entries(map).map(([k, v]) => [k, headers[v]])), artikel: list.length, ausgefiltert: skipped, nurVerkaufte: onlySold, dauerartikelAussortiert: nosOut.slice(0, 5).map(pickInfo),
+  console.log(JSON.stringify({ woche: weekId, spalten: Object.fromEntries(Object.entries(map).map(([k, v]) => [k, headers[v]])), artikel: list.length, ausgefiltert: skipped, nurVerkaufte: onlySold, warnungen, dauerartikelAussortiert: nosOut.slice(0, 5).map(pickInfo),
     laeufer: best.map(pickInfo), penner: penShown.map(pickInfo), screen: { hottest: pickInfo(hot), radar: pickInfo(rad) },
     passtKandidaten: { [hot ? rid(hot) : '-']: matchCands(hot), [rad ? rid(rad) : '-']: matchCands(rad) } }, null, 2));
   process.exit(0);
 }
 if (!process.env.AMMODO_SCHREIBCODE) throw new Error('AMMODO_SCHREIBCODE fehlt.');
-// Zusatzangaben je Artikel (Farbname, Beschreibung, Bild, "Das passt dazu") bleiben verschlüsselt im Dashboard gespeichert
-// und werden jede Woche wieder verwendet, wenn der Artikel erneut ausgewählt wird.
-const extras = old.extras && typeof old.extras === 'object' ? old.extras : {};
-const ex = (k) => (extras[k] = extras[k] || {});
-for (const [k, v] of Object.entries(images)) ex(k).bild = v;
-for (const [k, v] of optPairs('--farbe')) ex(k).farbe = v;
-for (const [k, v] of optPairs('--text')) ex(k).text = v.replace(/\\n/g, '\n');
-if (optVal('--extras')) { const j = JSON.parse(fs.readFileSync(optVal('--extras'), 'utf8')); for (const [k, v] of Object.entries(j)) Object.assign(ex(k), v); }
-const storeName = optVal('--geschaeft') || old.storeName || 'Sagmeister Der Mann';
-for (const r of [...bestShown, ...penShown]) { const e = extras[rid(r)]; if (e && e.bild) r.image = e.bild; }
+for (const r of [...bestShown, ...penShown]) if (exOf(r).bild) r.image = exOf(r).bild;
 
+const label = (r) => r.brand + ' ' + titleOf(r);
 const focus = [], actions = [];
 for (const r of bestShown) {
   if (!r.note || focus.length >= 2) continue;
-  focus.push(`${r.brand} ${r.name}: ${r.sizes && r.sizes.available.length ? 'nur noch ' + r.sizes.available.join(', ') + ' da' : 'nur noch ' + r.stock + ' Stück da'}, bei passenden Kunden aktiv anbieten`);
-  actions.push(`${r.brand} ${r.name} nachbestellen prüfen`);
+  focus.push(`${label(r)}: ${r.sizes && r.sizes.available.length ? 'nur noch ' + r.sizes.available.join(', ') + ' da' : 'nur noch ' + r.stock + ' Stück da'}, bei passenden Kunden aktiv anbieten`);
+  actions.push(`${label(r)} nachbestellen prüfen`);
 }
-if (rad) { focus.push(`${rad.brand} ${rad.name}${rad.color ? ' (' + rad.color + ')' : ''} ist unser Hidden Gem: Kunden aktiv zeigen`); actions.push(`${rad.brand} ${rad.name} sichtbarer platzieren`); }
-if (hot && focus.length < 3) focus.push(`${hot.brand} ${hot.name} läuft am besten, Größen im Blick behalten`);
+if (rad) { focus.push(`${label(rad)}${colourName(rad) ? ' in ' + colourName(rad) : ''} ist unser Hidden Gem: Kunden aktiv zeigen`); actions.push(`${label(rad)} sichtbarer platzieren`); }
+if (hot && focus.length < 3) focus.push(`${label(hot)} läuft am besten, Größen im Blick behalten`);
 const total = list.reduce((s, r) => s + r.sold, 0);
 const w = { id: weekId, from: fmtD(ws), to: fmtD(ws + 5 * 864e5), store: 'Sagmeister der Mann', demo: false, source: 'Advarics-Wochenexport ' + path.basename(file), updated: fmtD(todayUTC()),
-  bestseller: bestShown, penner: penShown, focus: focus.slice(0, 3), actions: actions.slice(0, 3),
-  fazit: `Automatisch aus dem Export berechnet: ${list.length} Artikel, ${total} Stück verkauft in der ${weekLabel(weekId)}.` + (hot ? ` Bester Läufer: ${hot.brand} ${hot.name} mit ${hot.sold} Stück.` : '') + (onlySold ? ' Hinweis: Der Export enthält nur verkaufte Artikel, die Penner sind daher die langsamsten verkauften Teile.' : '') };
-if (hot && rad) hist.push({ week: weekId, hot: { id: rid(hot), name: hot.brand + ' ' + hot.name }, radar: { id: rid(rad), name: rad.brand + ' ' + rad.name } });
+  nurVerkaufte: onlySold, bestseller: bestShown, penner: penShown, focus: focus.slice(0, 3), actions: actions.slice(0, 3),
+  fazit: `Automatisch aus dem Export berechnet: ${list.length} Artikel, ${total} Stück verkauft in der ${weekLabel(weekId)}.` + (hot ? ` Bester Läufer: ${label(hot)} mit ${hot.sold} Stück.` : '') + (onlySold ? ' Hinweis: Der Export enthält nur verkaufte Artikel, die Penner sind daher die langsamsten verkauften Teile.' : '') };
+if (hot && rad) hist.push({ week: weekId, hot: { id: rid(hot), name: label(hot) }, radar: { id: rid(rad), name: label(rad) } });
 hist.sort((a, b) => String(b.week).localeCompare(String(a.week)));
 const weeks = (old.weeks || []).filter((x) => x.id !== weekId && !x.demo); weeks.push(w); weeks.sort((a, b) => String(b.id).localeCompare(String(a.id)));
 const adminData = { extras, storeName, nos, anfragenCode: old.anfragenCode || '', screen: { week: weekId, hot: hot ? rid(hot) : '', radar: rad ? rid(rad) : '' }, history: hist.slice(0, 40), weeks: weeks.slice(0, 12), requests: null };
-const teamRow = (r) => ({ artNo: r.artNo, name: r.name, brand: r.brand, color: r.color, category: r.category, sold: r.sold, stock: r.stock, sizes: r.sizes || null, since: r.since || '', note: r.note || '' });
-const teamData = { anfragenCode: old.anfragenCode || '', id: weekId, from: w.from, to: w.to, demo: false, updated: w.updated, focus: w.focus, bestseller: bestShown.map(teamRow), penner: penShown.map(teamRow), screen: adminData.screen };
 const byId = Object.fromEntries(list.map((r) => [rid(r), r]));
-// passt-Einträge: { art: "<ID>", name: "Chino", bild: "https://..." } -> Marke/Preis aus dem Export; nur was noch auf Lager ist.
-const resolvePasst = (r) => ((extras[rid(r)] || {}).passt || []).map((m) => {
-  const src = m.art ? byId[m.art] : null; if (m.art && (!src || !(src.stock > 0))) return null;
-  return { name: m.name || (src && src.name) || '', brand: m.brand || (src && src.brand) || '', price: m.price ?? (src && src.price) ?? null, image: m.bild || m.image || '' };
-}).filter((m) => m && m.name).slice(0, 4);
-const pubItem = (r, sec) => ({ id: rid(r), name: r.name, brand: r.brand || '', category: (extras[rid(r)] || {}).farbe || '', price: r.price ?? null, image: r.image || '',
-  story: (extras[rid(r)] || {}).text || '', matches: resolvePasst(r),
-  variants: r.sizes ? { label: 'Größe', all: r.sizes.all, available: r.sizes.available } : { label: 'Größe', all: [], available: [] },
-  signal: sec === 'hot' ? { type: 'sold', sold: r.sold, weeks: 1 } : { type: 'none' } });
-const screenData = hot && rad ? { meta: { demo: false, updated: weekLabel(weekId), store: storeName }, hottest: [pubItem(hot, 'hot')], radar: [pubItem(rad, 'radar')] } : null;
+const teamData = teamOf(w, adminData.screen);
+const screenData = hot && rad ? screenOf(w, hot, rad, (id) => byId[id]) : null;
+list.forEach((r) => { delete r._in; delete r._rev; delete r._cols; });
 
 await sbSave('admin', await encryptFor(adminData, pub));
 await sbSave('team', await encryptFor(teamData, pub));
 if (screenData) await sbSave('screen', screenData);
-console.log(JSON.stringify({ gespeichert: weekLabel(weekId), hottest: pickInfo(hot), radar: pickInfo(rad), bilder: [hot, rad].filter((r) => r && r.image).length, texte: [hot, rad].filter((r) => r && (extras[rid(r)] || {}).text).length }, null, 2));
+console.log(JSON.stringify({ gespeichert: weekLabel(weekId), hottest: pickInfo(hot), radar: pickInfo(rad), warnungen }, null, 2));
+
+// ---------- Was Team-Bereich und Screen bekommen ----------
+function teamOf(w, screen) {
+  const colour = (r) => { const n = exOf(r).farbe; return n ? n + (r.color && r.color !== n ? ' (' + r.color + ')' : '') : r.color || ''; };
+  const row = (r) => ({ artNo: r.artNo, name: titleOf(r), brand: r.brand, color: colour(r), category: r.category, sold: r.sold, stock: r.stock, sizes: r.sizes || null, filialen: r.filialen || null, since: r.since || '', note: r.note || '' });
+  return { anfragenCode: old.anfragenCode || '', id: w.id, from: w.from, to: w.to, demo: false, updated: w.updated, nurVerkaufte: !!w.nurVerkaufte, focus: w.focus, bestseller: w.bestseller.map(row), penner: w.penner.map(row), screen };
+}
+// passt-Einträge: { art: "<ID>", name: "Chino in Grau", bild: "https://..." } -> Marke/Preis aus dem Export; nur was noch auf Lager ist.
+function screenOf(w, hot, rad, find) {
+  const passt = (r) => (exOf(r).passt || []).map((m) => {
+    const src = m.art ? find(m.art) : null; if (m.art && (!src || !(src.stock > 0))) return null;
+    return { name: m.name || (src && titleOf(src)) || '', brand: m.brand || (src && src.brand) || '', price: m.price ?? (src && src.price) ?? null, image: m.bild || m.image || '' };
+  }).filter((m) => m && m.name).slice(0, 4);
+  const item = (r, sec) => ({ id: rid(r), name: titleOf(r), brand: r.brand || '', category: colourName(r), price: r.price ?? null, image: exOf(r).bild || '', story: exOf(r).text || '', matches: passt(r),
+    // partial: der Export kennt nur verkaufte Größen, der Screen bietet dann auch "Andere Größe" an
+    variants: { label: 'Größe', all: r.sizes ? r.sizes.all : [], available: r.sizes ? r.sizes.available : [], partial: !!w.nurVerkaufte },
+    signal: sec === 'hot' ? { type: 'sold', sold: r.sold, weeks: 1 } : { type: 'none' } });
+  return { meta: { demo: false, updated: weekLabel(w.id), store: storeName }, hottest: [item(hot, 'hot')], radar: [item(rad, 'radar')] };
+}
+// Laufende Woche neu ausgeben, ohne Excel: für Korrekturen an Bild, Name, Farbe, Text.
+async function patchWeek() {
+  const w = (old.weeks || [])[0], sc = old.screen || {}; if (!w || sc.week !== w.id) throw new Error('Es gibt noch keine gespeicherte Woche.');
+  if (w.nurVerkaufte == null) w.nurVerkaufte = /nur verkaufte Artikel/.test(w.fazit || '');
+  const rows = [...w.bestseller, ...w.penner], find = (id) => rows.find((r) => rid(r) === id), hot = find(sc.hot), rad = find(sc.radar);
+  if (!hot || !rad) throw new Error('Die Artikel der Woche fehlen in den gespeicherten Daten.');
+  for (const r of rows) if (exOf(r).bild) r.image = exOf(r).bild;
+  // "passt"-Teile, die nicht unter den Top 3 sind: Marke und Preis vom aktuellen Screen übernehmen
+  const now = await sbRow('screen').catch(() => null), shown = now ? [...now.hottest, ...now.radar].flatMap((x) => x.matches || []) : [];
+  const missing = [];
+  const lookup = (id) => { const r = find(id); if (r) return r; const e = [hot, rad].flatMap((x) => exOf(x).passt || []).find((m) => m.art === id), m = e && shown.find((x) => x.name === e.name); if (!m) { missing.push(id); return null; } return { artNo: id, name: m.name, brand: m.brand, price: m.price, stock: 1 }; };
+  w.focus = (w.focus || []).map((f) => f.startsWith(rad.brand + ' ') && /Hidden Gem/.test(f) ? `${rad.brand} ${titleOf(rad)}${colourName(rad) ? ' in ' + colourName(rad) : ''} ist unser Hidden Gem: Kunden aktiv zeigen` : f.replace(hot.brand + ' ' + hot.name, hot.brand + ' ' + titleOf(hot)));
+  const screenData = screenOf(w, hot, rad, lookup), teamData = teamOf(w, sc);
+  if (onlyPick) { console.log(JSON.stringify({ vorschau: weekLabel(w.id), screen: screenData, focus: w.focus, fehlt: missing }, null, 2)); return; }
+  if (!process.env.AMMODO_SCHREIBCODE) throw new Error('AMMODO_SCHREIBCODE fehlt.');
+  await sbSave('admin', await encryptFor({ ...old, extras, storeName }, pub));
+  await sbSave('team', await encryptFor(teamData, pub));
+  await sbSave('screen', screenData);
+  console.log(JSON.stringify({ nachgetragen: weekLabel(w.id), hottest: titleOf(hot), radar: titleOf(rad), fehlt: missing }, null, 2));
+}

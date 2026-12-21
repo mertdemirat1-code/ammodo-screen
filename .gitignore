@@ -2,4 +2,9 @@ team.json
 admin.json
 admin-secrets.json
 *.txt
-node_modules/
+!fonts/*.txt
+*.xlsx
+*.xls
+*.csv
+extras*.json
+node_modules

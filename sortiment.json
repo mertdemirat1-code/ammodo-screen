@@ -1,34 +1,79 @@
 {
-  "meta": { "demo": true, "updated": "KW 49" },
-  "hottest": [
-    {
-      "id": "D-1001",
-      "name": "Rollkragen 12",
-      "brand": "Atelier Nord",
-      "category": "Strick",
-      "price": 390,
-      "image": "",
-      "lead": "Zweifädig gestrickt, deshalb hält der Kragen seine Form.",
-      "story": "Zwei dünne Fäden Kaschmir laufen beim Stricken parallel. Das Gestrick wird dadurch dichter, und der Kragen fällt nach dem Tragen wieder in seine Form zurück.",
-      "specs": [["Material", "100 % Kaschmir, zweifädig"], ["Pflege", "Handwäsche, liegend trocknen"]],
-      "variants": { "label": "Größe", "all": ["46", "48", "50", "52", "54"], "available": ["48", "52"] },
-      "signal": { "type": "sold", "sold": 11, "weeks": 1 }
-    }
-  ],
+  "meta": {
+    "demo": false,
+    "store": "Sagmeister Der Mann",
+    "updated": "KW 51"
+  },
   "radar": [
     {
-      "id": "D-2001",
-      "name": "Overshirt Vel",
-      "brand": "Atelier Nord",
-      "category": "Overshirt",
-      "price": 520,
-      "shape": "overshirt",
-      "image": "",
-      "lead": "Trägt sich wie ein Hemd, hält Wind ab wie eine leichte Jacke.",
-      "story": "Veloursleder, ungefüttert bis auf die Ärmel. Im Laden hängt es bei den Jacken, dort wirkt es zu dünn, und bei den Hemden wäre es zu dick. Deshalb sieht es kaum jemand.",
-      "specs": [["Material", "Veloursleder, Ziege"], ["Futter", "Nur in den Ärmeln"]],
-      "variants": { "label": "Größe", "all": ["46", "48", "50", "52", "54"], "available": ["46", "48", "50", "52", "54"] },
-      "signal": { "type": "none" }
+      "id": "UIK20A4 110",
+      "name": "Cashmere-Pullover",
+      "brand": "Zegna",
+      "image": "https://productimage.zegna.com/is/image/zegna/UIK20A4-110-B94-F?wid=800&hei=1067",
+      "price": 1499,
+      "story": "Es gibt Pullover. Und es gibt diesen.\n\nReines Cashmere, so fein gestrickt, dass er glatt und federleicht auf der Haut liegt. Er wärmt, ohne aufzutragen, und man spürt den Unterschied schon beim ersten Überziehen.\n\nDie Faser stammt aus Zegnas Oasi-Cashmere-Linie, zu 100 % zertifiziert rückverfolgbar. Ihren Namen hat sie von der Oasi Zegna, einem 100 km² großen Naturgebiet in den Bergen des Piemont, wo die Familie Zegna seit 1910 Stoffe macht.\n\nGerader Schnitt, gerippter Rundhals, Bündchen an Saum und Ärmeln. Bewusst schlicht, damit das Material für sich spricht. Und das Graublau ist ruhiger als Navy und lebendiger als Grau: unter dem Sakko, über dem Hemd oder ganz einfach solo zur Flanellhose.",
+      "signal": {
+        "type": "none"
+      },
+      "matches": [
+        {
+          "name": "Travel Blazer in Navy Night Blue",
+          "brand": "Christian Weber",
+          "image": "https://cdn.shopify.com/s/files/1/0357/6263/4888/products/WEBER-WEBER-HERREN-WW-Travel-Blazer-WW-1-2200-W001-540_A.jpg?v=1663921501&width=800",
+          "price": 799
+        }
+      ],
+      "category": "Graublau",
+      "variants": {
+        "all": [
+          "50"
+        ],
+        "label": "Größe",
+        "available": [
+          "50"
+        ],
+        "partial": true
+      }
+    }
+  ],
+  "hottest": [
+    {
+      "id": "03.2.2200.W100",
+      "name": "Travel Blazer",
+      "brand": "Christian Weber",
+      "image": "https://cdn.shopify.com/s/files/1/0357/6263/4888/products/WEBER-WEBER-HERREN-WW-Travel-Blazer-WW-1-2200-W001-540_A.jpg?v=1663921501&width=800",
+      "price": 799,
+      "story": "Ein Sakko, das sich so bequem trägt wie eine Strickjacke und trotzdem aussieht, als käme es direkt vom Schneider.\n\nDas Geheimnis ist gekochte Schurwolle. Der Stoff ist von Natur aus elastisch, geht jede Bewegung mit und legt sich dank der leichten Taillierung sauber an den Körper. Die Kanten bleiben offen, statt umgeschlagen und vernäht zu werden. Das macht ihn spürbar leichter als einen klassischen Blazer und gibt ihm seine lässige Note.\n\nDas Besondere: Sie tragen ihn mit Stehkragen, so wie hier, oder klappen den Kragen einfach zum Revers um. Ein Sakko, zwei Gesichter. Mit Rollkragen ins Büro, mit T-Shirt ins Wochenende.\n\nUnd auf Reisen? Die gekochte Wolle knittert nicht und weist Wasser, Schmutz und Gerüche ab. Aus dem Koffer, anziehen, fertig. Nicht ohne Grund war der Travel Blazer das erste Modell von Weber+Weber und ist bis heute der Bestseller. Zwei Kreuzstiche am Kragen und eine gestickte Feder innen verraten, aus welchem Haus er kommt.",
+      "signal": {
+        "type": "none"
+      },
+      "matches": [
+        {
+          "name": "Cashmere-Pullover in Graublau",
+          "brand": "Zegna",
+          "image": "https://productimage.zegna.com/is/image/zegna/UIK20A4-110-B94-F?wid=800&hei=1067",
+          "price": 1499
+        }
+      ],
+      "category": "Navy Night Blue",
+      "variants": {
+        "all": [
+          "46",
+          "48",
+          "50",
+          "52",
+          "60"
+        ],
+        "label": "Größe",
+        "available": [
+          "46",
+          "48",
+          "50",
+          "52",
+          "60"
+        ],
+        "partial": true
+      }
     }
   ]
 }

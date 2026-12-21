@@ -1,8 +1,7 @@
 // Verschlüsselt Daten für die geschützten Bereiche der Seite.
 //   node tools/team-crypto.mjs init <schluesseldatei> name=passwort [name=passwort ...]   (einmalig: Schlüssel + Logins)
 //   node tools/team-crypto.mjs encrypt <schluesseldatei> <eingabe.json> <ausgabe.enc.json> (jede Woche, ohne Passwort)
-// team-keys.json  -> team.enc.json   (Verkäufer-Ansicht: Logins admin + team)
-// admin-keys.json -> admin.enc.json  (Analytics-Dashboard: nur admin)
+// team-keys.json -> team.enc.json (Verkäufer-Ansicht) und admin.enc.json (Verlauf und Zusatzangaben für den Wochenimport)
 import { webcrypto as c } from 'node:crypto';
 import fs from 'node:fs';
 const s = c.subtle, ITER = 310000;

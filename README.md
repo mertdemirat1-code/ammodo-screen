@@ -1,27 +1,44 @@
-# Ammodo In-Store Screen
+# Ammodo In-Store
 
-Kunden-Screen für Tablets und Schaufenster: zeigt jede Woche einen Läufer („The Hottest“) und ein Hidden Gem („Under the Radar“).
+Zeigt jede Woche einen Läufer („The Hottest“) und ein Hidden Gem („Under the Radar“).
 
-- `index.html`: der Screen
-- `fonts/` und `bilder/`: Schriften (Geist, Newsreader kursiv) und die Struktur-Hintergründe der Markenrichtung „Nebel“. Farben und Abstände stehen als Variablen ganz oben in `index.html`.
-- `sortiment.json`: die Artikel der Woche. Der Screen lädt die Datei alle 10 Minuten neu.
+| Ansicht | Adresse |
+| --- | --- |
+| Tablets in den Kojen | `/ammodo-screen/` |
+| Schaufenster (Fernseher, Querformat) | `/ammodo-screen/#schaufenster` |
+| Team-Bereich (mit Anmeldung) | `/ammodo-screen/#team` |
+| Handy-Seite aus dem QR-Code | `/ammodo-screen/?s=fenster#teil=<Artikel-ID>` |
 
-**Präsentationsmodus fürs Schaufenster:** `#praesentation` an die Adresse hängen.
+**Wichtig:** Dieses Repository ist öffentlich. Hier kommen nie Einkaufspreise, Umsätze, Lagerwerte, Codes, Kundendaten oder Excel-Dateien hinein.
 
-**Wichtig:** Dieses Repository ist öffentlich. In `sortiment.json` gehört nur, was Kunden im Laden sowieso sehen: Name, Marke, Preis, Größen, Beschreibung. Keine Einkaufspreise, Umsätze oder Lagerwerte.
+## Dateien
 
-## Team-Bereich (mit Anmeldung)
+- `index.html`: Aufbau der Seite, `styles.css`: Aussehen, `app.js`: Verhalten
+- `fonts/` und `bilder/`: Schriften (Geist, Newsreader kursiv) und die Struktur-Hintergründe der Markenrichtung „Nebel“. Farben und Abstände stehen als Variablen ganz oben in `styles.css`.
+- `version.json`: aktuelle Version. Tablets und Schaufenster prüfen sie alle 10 Minuten und laden sich neu, wenn niemand davor steht.
+- `sortiment.json`: Ersatz, falls ein Gerät beim allerersten Start die Datenbank nicht erreicht
+- `team-keys.json`, `team.enc.json`, `admin.enc.json`: verschlüsselte Logins und Ersatzdaten
+- `sql/`: Einrichtung der Datenbank (wird im Supabase SQL Editor ausgeführt)
+- `tools/`: Wochenimport, Verschlüsselung, Versionsnummer
 
-Über Zahnrad → „Team-Bereich“ oder `#team` an der Adresse. Zeigt dem Personal Läufer, Penner, knappe Größen und den Fokus der Woche.
+## Etwas ändern
 
-- `team.enc.json`: die Team-Daten, **verschlüsselt**. Ohne Name und Passwort nicht lesbar.
-- `admin.enc.json`: das Analytics-Dashboard (`#dashboard`), ebenfalls verschlüsselt, gleicher Login.
-- `team-keys.json`: pro Login der Schlüssel, geschützt durch das jeweilige Passwort.
-- Neue Woche verschlüsseln (braucht kein Passwort): `node tools/team-crypto.mjs encrypt team-keys.json team.json team.enc.json` (Dashboard: `admin.json admin.enc.json`)
-- Die unverschlüsselten `team.json` und `admin.json` kommen **nie** ins Repository.
+1. Datei ändern
+2. `node --check app.js`
+3. `node tools/version.mjs` (neue Versionsnummer, sonst bleiben die Geräte auf der alten Seite)
+4. Auf 1280×800 (Tablet), 1600×900 (Schaufenster) und 390×844 (Handy) ansehen, dann pushen
 
-## Wöchentlicher Import (admin)
+Öffnungszeiten, Feiertage, Telefonnummer und Datenschutz-Link stehen in `app.js` bei `SHOP`.
 
-Im Analytics-Dashboard mit **admin** anmelden, dann die CSV/Excel aus Advarics in die Box „Advarics-Export übernehmen“ ziehen. Die Seite rechnet alles im Browser, verschlüsselt Team- und Dashboard-Daten und speichert sie in Supabase (Tabelle `ammodo_daten`). Der Screen liest seine zwei Artikel ebenfalls von dort. `sortiment.json`, `team.enc.json` und `admin.enc.json` sind nur noch Ersatz, falls Supabase nicht erreichbar ist.
+## Wochenimport
 
-- `admin-keys.json` / `admin-secrets.enc.json`: Tresor nur für admin, enthält den Schreibcode für Supabase.
+Läuft montags automatisch. Von Hand (braucht `AMMODO_AUTO` und `AMMODO_SCHREIBCODE`):
+
+```
+npm install --no-save xlsx@0.18.5
+node tools/wochenimport.mjs export.xlsx --auswahl              # nur ansehen
+node tools/wochenimport.mjs export.xlsx --extras extras.json   # speichern
+node tools/wochenimport.mjs --nachtragen --extras extras.json  # Bild, Name oder Text der laufenden Woche ändern, ohne Excel
+```
+
+Schriften: Geist (`fonts/geist-LICENSE.txt`) und Newsreader (`fonts/OFL.txt`), beide SIL Open Font License. QR-Code: qrcode-generator (MIT).
