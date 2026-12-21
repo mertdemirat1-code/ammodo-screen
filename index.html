@@ -4,9 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AMMODO In-Store</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 /* AMMODO – Kunden-Screen für Tablets und Schaufenster.
    Daten: sortiment.json im selben Ordner, wird alle 10 Minuten neu geladen.
@@ -319,6 +317,37 @@ input, textarea { font: inherit; color: inherit; }
 .res-privacy { margin: 0; font-size: .78rem; color: var(--dark); line-height: 1.45; }
 .lres-tag { display: inline-block; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; border: 1px solid currentColor; padding: .05em .4em; margin-right: .5em; vertical-align: .15em; font-family: var(--sans); }
 .lres-contact a { color: inherit; }
+
+/* ==== Editorial-Ebene: eine Schrift (Newsreader, selbst gehostet), keine Großbuchstaben, ruhige Hierarchie wie im Magazin ==== */
+@font-face { font-family: 'Newsreader'; src: url('fonts/newsreader.woff2') format('woff2'); font-weight: 200 800; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Newsreader'; src: url('fonts/newsreader-italic.woff2') format('woff2'); font-weight: 200 800; font-style: italic; font-display: swap; }
+:root { --sans: 'Newsreader', 'Iowan Old Style', Georgia, serif; --serif: 'Newsreader', 'Iowan Old Style', Georgia, serif;
+  --ink: #161513; --paper: #FFFFFF; --off: #F6F4EF; --line: #E4E0D8; --mid: #8A847A; --dark: #4A463F; }
+body { font-family: var(--sans); font-optical-sizing: auto; font-kerning: normal; font-feature-settings: 'kern', 'liga'; }
+*, *::before, *::after { font-variation-settings: normal !important; }
+.num, .w-price, .d-price, .g-meta, .m-price, .vars, .vars--pick button, .t-val, .counter, .lreq-meta { font-variant-numeric: lining-nums tabular-nums; }
+.label, .d-brand, .m-brand, .sheet h3, .panel h2, .hist th, .w-top, .w-brand, .lres-tag, .tag, .res-form .field span {
+  text-transform: none !important; letter-spacing: 0 !important; font-weight: 400 !important; font-style: italic; }
+.mark-name { letter-spacing: .32em !important; font-weight: 500 !important; font-size: .82em !important; }
+.gate-title, .w-kick { font-family: var(--serif); font-weight: 400 !important; letter-spacing: -.02em !important; line-height: .95 !important; text-transform: none !important; }
+.gate-title { font-size: clamp(2.2rem, 7.4vmin, 5rem) !important; }
+.folio { display: block; font-size: .2em; font-style: italic; letter-spacing: 0; margin-bottom: .9em; opacity: .7; }
+.gate-sub, .w-sub { font-style: italic; }
+.g-prod .g-name, .d-name, .w-name, .m-name, .t-name, .lreq-name { font-weight: 400; letter-spacing: -.01em; }
+.w-kick { font-size: 6.4vw !important; }
+.w-name { font-size: 3.6vw; font-style: italic; }
+.w-hook { font-style: normal; font-weight: 300; }
+.w-price { font-weight: 400; font-size: 2.4vw; }
+.w-qr-txt b { font-weight: 500; }
+.btn, .d-act, .req, .act, .gate-go, .vars--pick button, .back { font-weight: 400; letter-spacing: 0; }
+.d-act--primary, .d-act--res, .req, .btn--solid { font-weight: 500; }
+.lres-tag, .tag { border: 0 !important; background: none !important; color: inherit !important; padding: 0 !important; margin-right: .6em; }
+.lres-tag::after { content: ' —'; }
+h1, h2, h3, .sheet h2, .team h1, .res-form h3 { font-weight: 400; }
+.gate-go { border: 0 !important; width: auto !important; gap: .5em; font-style: italic; }
+.gate-go::before { content: 'Ansehen'; font-size: clamp(14px, .95rem, 19px); }
+.w-brand { font-size: 1.5vw !important; }
+.w-name { margin-top: .4vh; }
 </style>
 </head>
 <body>
@@ -347,7 +376,7 @@ input, textarea { font: inherit; color: inherit; }
   <main class="home" id="home">
     <button type="button" class="gate gate--hot" data-go="hot">
       <div>
-        <h1 class="gate-title">THE HOTTEST</h1>
+        <h1 class="gate-title"><span class="folio">Nº 01</span>The Hottest</h1>
         <p class="gate-sub">Unser angesagtester Artikel.</p>
       </div>
       <div class="gate-art"><div class="art" id="artHot"></div></div>
@@ -359,7 +388,7 @@ input, textarea { font: inherit; color: inherit; }
     </button>
     <button type="button" class="gate gate--radar" data-go="radar">
       <div>
-        <h1 class="gate-title">UNDER THE RADAR</h1>
+        <h1 class="gate-title"><span class="folio">Nº 02</span>Under the Radar</h1>
         <p class="gate-sub">Die besten Fundstücke sind nicht immer die offensichtlichsten.</p>
       </div>
       <div class="gate-art"><div class="art" id="artRadar"></div></div>
@@ -543,7 +572,7 @@ input, textarea { font: inherit; color: inherit; }
     get: function (k, d) { try { var v = localStorage.getItem('ammodo:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set: function (k, v) { try { localStorage.setItem('ammodo:' + k, JSON.stringify(v)); } catch (e) {} }
   };
-  var SECTIONS = { hot: { key: 'hottest', title: 'The Hottest' }, radar: { key: 'radar', title: 'Under The Radar' } };
+  var SECTIONS = { hot: { key: 'hottest', title: 'The Hottest' }, radar: { key: 'radar', title: 'Under the Radar' } };
   var state = { data: null, source: 'demo', view: 'home', section: 'hot', mode: 'interactive', idx: { hot: 0, radar: 0 },
     detail: false, settings: false, interval: 18, limit: 1, storeName: '', timer: null, idleT: null, lastFocus: null, loadedAt: null, err: '' };
 
@@ -1634,7 +1663,7 @@ input, textarea { font: inherit; color: inherit; }
       '<div class="w-art"><div class="w-frame">' + (it.image ? '<img src="' + esc(it.image) + '" alt="">' : '') + '</div></div>' +
       '<div class="w-text"><div>' +
         '<div class="w-top"><span>' + esc(shop) + '</span><span class="mark-name">AMMODO</span></div>' +
-        '<h2 class="w-kick" style="margin-top:6vh">' + (hot ? 'THE HOTTEST' : 'UNDER THE RADAR') + '</h2>' +
+        '<h2 class="w-kick" style="margin-top:6vh"><span class="folio">' + (hot ? 'Nº 01' : 'Nº 02') + '</span>' + (hot ? 'The Hottest' : 'Under the Radar') + '</h2>' +
         '<p class="w-sub">' + (hot ? 'Unser angesagtester Artikel.' : 'Die besten Fundstücke sind nicht immer die offensichtlichsten.') + '</p>' +
       '</div><div>' +
         (it.brand ? '<p class="w-brand">' + esc(it.brand) + '</p>' : '') +
