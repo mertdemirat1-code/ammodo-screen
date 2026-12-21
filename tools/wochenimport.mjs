@@ -197,10 +197,32 @@ const rad = pen.find((r) => !paused(rid(r))) || null;
 const penShown = pen.slice(0, 3); if (rad && !penShown.some((r) => rid(r) === rid(rad))) penShown[2] = rad;
 const bestShown = best.slice(); if (hot && !bestShown.some((r) => rid(r) === rid(hot))) bestShown[2] = hot;
 
+// "Das passt dazu": Kandidaten aus dem Sortiment, die zum Hauptartikel passen (andere Warengruppe, auf Lager).
+// Die Montagsaufgabe wählt daraus 2-3 nach Farbe/Stil aus und gibt sie mit --extras als "passt" mit.
+const GROUPS = [
+  ['sakko', /sakko|blazer|anzug|weste|gilet/i], ['mantel', /mantel|jacke|parka|blouson|bomber|daune/i],
+  ['strick', /strick|pullover|pulli|cardigan|rolli|rollkragen|troyer|sweat|hoodie/i], ['hemd', /hemd|overshirt/i],
+  ['shirt', /t-?shirt|polo|shirt|kurzarm|langarm/i], ['hose', /hose|chino|jeans|denim|cord|bermuda|short/i],
+  ['schuh', /schuh|sneaker|stiefel|boot|loafer|slipper/i], ['acc', /schal|tuch|krawatte|fliege|gürtel|guertel|handschuh|mütze|muetze|kappe|cap|hut|socke|einstecktuch|tasche/i],
+];
+const groupOf = (r) => { const t = (r.category || '') + ' ' + (r.name || ''); const g = GROUPS.find(([, re]) => re.test(t)); return g ? g[0] : 'sonst'; };
+const GOES = { sakko: ['hose', 'hemd', 'strick', 'shirt', 'acc', 'schuh'], mantel: ['strick', 'hose', 'acc', 'hemd', 'schuh'], strick: ['hose', 'hemd', 'sakko', 'mantel', 'acc'],
+  hemd: ['hose', 'sakko', 'strick', 'acc'], shirt: ['hose', 'sakko', 'mantel', 'strick'], hose: ['hemd', 'strick', 'sakko', 'shirt', 'schuh', 'acc'],
+  schuh: ['hose', 'sakko', 'strick'], acc: ['sakko', 'mantel', 'strick', 'hemd'], sonst: ['hose', 'hemd', 'strick', 'sakko'] };
+const NOT_MATCH = /kids|kinder|\bb\+k\b|home/i;
+function matchCands(main) {
+  if (!main) return [];
+  const want = GOES[groupOf(main)] || GOES.sonst, per = {};
+  return list.filter((r) => rid(r) !== rid(main) && r.stock > 0 && !NOT_MATCH.test(r.brand + ' ' + r.category) && want.includes(groupOf(r)))
+    .sort((a, b) => want.indexOf(groupOf(a)) - want.indexOf(groupOf(b)) || (b.brand === main.brand) - (a.brand === main.brand) || b.sold - a.sold)
+    .filter((r) => { const g = groupOf(r); per[g] = (per[g] || 0) + 1; return per[g] <= 3; }).slice(0, 10)
+    .map((r) => ({ id: rid(r), brand: r.brand, warengruppe: r.category, farbe: r.color, price: r.price, stock: r.stock }));
+}
 const pickInfo = (r) => r && { artNo: r.artNo, brand: r.brand, category: r.category, color: r.color, price: r.price, sold: r.sold, stock: r.stock };
 if (onlyPick) {
   console.log(JSON.stringify({ woche: weekId, spalten: Object.fromEntries(Object.entries(map).map(([k, v]) => [k, headers[v]])), artikel: list.length, ausgefiltert: skipped, nurVerkaufte: onlySold, dauerartikelAussortiert: nosOut.slice(0, 5).map(pickInfo),
-    laeufer: best.map(pickInfo), penner: penShown.map(pickInfo), screen: { hottest: pickInfo(hot), radar: pickInfo(rad) } }, null, 2));
+    laeufer: best.map(pickInfo), penner: penShown.map(pickInfo), screen: { hottest: pickInfo(hot), radar: pickInfo(rad) },
+    passtKandidaten: { [hot ? rid(hot) : '-']: matchCands(hot), [rad ? rid(rad) : '-']: matchCands(rad) } }, null, 2));
   process.exit(0);
 }
 if (!process.env.AMMODO_SCHREIBCODE) throw new Error('AMMODO_SCHREIBCODE fehlt.');
@@ -233,8 +255,14 @@ const weeks = (old.weeks || []).filter((x) => x.id !== weekId && !x.demo); weeks
 const adminData = { extras, storeName, nos, anfragenCode: old.anfragenCode || '', screen: { week: weekId, hot: hot ? rid(hot) : '', radar: rad ? rid(rad) : '' }, history: hist.slice(0, 40), weeks: weeks.slice(0, 12), requests: null };
 const teamRow = (r) => ({ artNo: r.artNo, name: r.name, brand: r.brand, color: r.color, category: r.category, sold: r.sold, stock: r.stock, sizes: r.sizes || null, since: r.since || '', note: r.note || '' });
 const teamData = { anfragenCode: old.anfragenCode || '', id: weekId, from: w.from, to: w.to, demo: false, updated: w.updated, focus: w.focus, bestseller: bestShown.map(teamRow), penner: penShown.map(teamRow), screen: adminData.screen };
+const byId = Object.fromEntries(list.map((r) => [rid(r), r]));
+// passt-Einträge: { art: "<ID>", name: "Chino", bild: "https://..." } -> Marke/Preis aus dem Export; nur was noch auf Lager ist.
+const resolvePasst = (r) => ((extras[rid(r)] || {}).passt || []).map((m) => {
+  const src = m.art ? byId[m.art] : null; if (m.art && (!src || !(src.stock > 0))) return null;
+  return { name: m.name || (src && src.name) || '', brand: m.brand || (src && src.brand) || '', price: m.price ?? (src && src.price) ?? null, image: m.bild || m.image || '' };
+}).filter((m) => m && m.name).slice(0, 4);
 const pubItem = (r, sec) => ({ id: rid(r), name: r.name, brand: r.brand || '', category: (extras[rid(r)] || {}).farbe || '', price: r.price ?? null, image: r.image || '',
-  story: (extras[rid(r)] || {}).text || '', matches: (extras[rid(r)] || {}).passt || [],
+  story: (extras[rid(r)] || {}).text || '', matches: resolvePasst(r),
   variants: r.sizes ? { label: 'Größe', all: r.sizes.all, available: r.sizes.available } : { label: 'Größe', all: [], available: [] },
   signal: sec === 'hot' ? { type: 'sold', sold: r.sold, weeks: 1 } : { type: 'none' } });
 const screenData = hot && rad ? { meta: { demo: false, updated: weekLabel(weekId), store: storeName }, hottest: [pubItem(hot, 'hot')], radar: [pubItem(rad, 'radar')] } : null;
