@@ -136,7 +136,9 @@ best.forEach((r) => { if (r.stock != null && r.stock <= 3) r.note = 'fast ausver
 const bestIds = best.map(rid), cut = we - 14 * 864e5;
 // Penner: Bestand da, kaum verkauft, nicht neu eingetroffen. Enthält die Datei nur verkaufte Artikel,
 // sind das die langsamsten Teile mit dem meisten Bestand.
-const cand = list.filter((r) => r.stock > 0 && !bestIds.includes(rid(r)) && !(r._in != null && r._in > cut) && r._rev > 0);
+// Enthält die Datei auch unverkaufte Lagerartikel (ganzer Saisonbestand), zählen die als echte Penner mit.
+const fullStock = rows.some((r) => (toNum(cell(r, 'sold')) || 0) === 0);
+const cand = list.filter((r) => r.stock > 0 && !bestIds.includes(rid(r)) && !(r._in != null && r._in > cut) && (fullStock || r._rev > 0));
 let slow = cand.filter((r) => r.sold <= 1);
 if (!slow.length) slow = cand.slice().sort((a, b) => (a.sellThrough || 0) - (b.sellThrough || 0)).slice(0, 10);
 // Gebundenes Geld: Bestand x EK, ohne EK Bestand x Verkaufspreis. Kinder- und Wohnartikel nicht als Hidden Gem.
@@ -192,7 +194,9 @@ best.length = 0; best.push(...bestF.slice(0, 3));
 best.forEach((r) => { if (r.stock != null && r.stock <= 3) r.note = 'fast ausverkauft, nachbestellen prüfen'; });
 const hist = (old.history || []).filter((h) => h && h.week !== weekId);
 const paused = (id) => hist.some((h) => { const d = wkDiff(weekId, h.week); return d > 0 && d <= 6 && ((h.hot && String(h.hot.id) === id) || (h.radar && String(h.radar.id) === id)); });
-const hot = bestF.find((r) => !paused(rid(r))) || null;
+// Ausverkaufte Serien nie als Hottest: der Kunde soll das Teil anprobieren können.
+const inStock = (r) => map.stock == null || r.stock == null || r.stock > 0;
+const hot = bestF.find((r) => !paused(rid(r)) && inStock(r)) || null;
 const rad = pen.find((r) => !paused(rid(r))) || null;
 const penShown = pen.slice(0, 3); if (rad && !penShown.some((r) => rid(r) === rid(rad))) penShown[2] = rad;
 const bestShown = best.slice(); if (hot && !bestShown.some((r) => rid(r) === rid(hot))) bestShown[2] = hot;
@@ -213,7 +217,7 @@ const NOT_MATCH = /kids|kinder|\bb\+k\b|home/i;
 function matchCands(main) {
   if (!main) return [];
   const want = GOES[groupOf(main)] || GOES.sonst, per = {};
-  return list.filter((r) => rid(r) !== rid(main) && r.stock > 0 && !NOT_MATCH.test(r.brand + ' ' + r.category) && want.includes(groupOf(r)))
+  return list.filter((r) => rid(r) !== rid(main) && r.stock > 0 && (!r.sizes || r.sizes.available.length > 0) && !NOT_MATCH.test(r.brand + ' ' + r.category) && want.includes(groupOf(r)))
     .sort((a, b) => want.indexOf(groupOf(a)) - want.indexOf(groupOf(b)) || (b.brand === main.brand) - (a.brand === main.brand) || b.sold - a.sold)
     .filter((r) => { const g = groupOf(r); per[g] = (per[g] || 0) + 1; return per[g] <= 3; }).slice(0, 10)
     .map((r) => ({ id: rid(r), brand: r.brand, warengruppe: r.category, farbe: r.color, price: r.price, stock: r.stock }));
