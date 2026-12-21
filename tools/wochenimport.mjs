@@ -22,7 +22,10 @@ const b64 = (u) => Buffer.from(u).toString('base64'), ub = (x) => new Uint8Array
 
 // ---------- Argumente ----------
 const argv = process.argv.slice(2);
-const file = argv.find((a) => !a.startsWith('--') && !/^[^=]+=https?:/.test(a));
+const VALUE_OPTS = ['--bild', '--farbe', '--text', '--extras', '--woche', '--nos', '--geschaeft'];
+const file = argv.find((a, i) => !a.startsWith('--') && !VALUE_OPTS.includes(argv[i - 1]));
+const optPairs = (name) => argv.flatMap((a, i) => { if (argv[i - 1] !== name) return []; const k = a.indexOf('='); return k > 0 ? [[a.slice(0, k), a.slice(k + 1)]] : []; });
+const optVal = (name) => { const i = argv.indexOf(name); return i > -1 ? argv[i + 1] : ''; };
 const onlyPick = argv.includes('--auswahl');
 const wIdx = argv.indexOf('--woche');
 const forcedWeek = wIdx > -1 ? argv[wIdx + 1] : '';
@@ -201,7 +204,16 @@ if (onlyPick) {
   process.exit(0);
 }
 if (!process.env.AMMODO_SCHREIBCODE) throw new Error('AMMODO_SCHREIBCODE fehlt.');
-for (const r of [...bestShown, ...penShown]) if (images[rid(r)]) r.image = images[rid(r)];
+// Zusatzangaben je Artikel (Farbname, Beschreibung, Bild, "Das passt dazu") bleiben verschlüsselt im Dashboard gespeichert
+// und werden jede Woche wieder verwendet, wenn der Artikel erneut ausgewählt wird.
+const extras = old.extras && typeof old.extras === 'object' ? old.extras : {};
+const ex = (k) => (extras[k] = extras[k] || {});
+for (const [k, v] of Object.entries(images)) ex(k).bild = v;
+for (const [k, v] of optPairs('--farbe')) ex(k).farbe = v;
+for (const [k, v] of optPairs('--text')) ex(k).text = v.replace(/\\n/g, '\n');
+if (optVal('--extras')) { const j = JSON.parse(fs.readFileSync(optVal('--extras'), 'utf8')); for (const [k, v] of Object.entries(j)) Object.assign(ex(k), v); }
+const storeName = optVal('--geschaeft') || old.storeName || 'Sagmeister Der Mann';
+for (const r of [...bestShown, ...penShown]) { const e = extras[rid(r)]; if (e && e.bild) r.image = e.bild; }
 
 const focus = [], actions = [];
 for (const r of bestShown) {
@@ -218,15 +230,16 @@ const w = { id: weekId, from: fmtD(ws), to: fmtD(ws + 5 * 864e5), store: 'Sagmei
 if (hot && rad) hist.push({ week: weekId, hot: { id: rid(hot), name: hot.brand + ' ' + hot.name }, radar: { id: rid(rad), name: rad.brand + ' ' + rad.name } });
 hist.sort((a, b) => String(b.week).localeCompare(String(a.week)));
 const weeks = (old.weeks || []).filter((x) => x.id !== weekId && !x.demo); weeks.push(w); weeks.sort((a, b) => String(b.id).localeCompare(String(a.id)));
-const adminData = { nos, anfragenCode: old.anfragenCode || '', screen: { week: weekId, hot: hot ? rid(hot) : '', radar: rad ? rid(rad) : '' }, history: hist.slice(0, 40), weeks: weeks.slice(0, 12), requests: null };
+const adminData = { extras, storeName, nos, anfragenCode: old.anfragenCode || '', screen: { week: weekId, hot: hot ? rid(hot) : '', radar: rad ? rid(rad) : '' }, history: hist.slice(0, 40), weeks: weeks.slice(0, 12), requests: null };
 const teamRow = (r) => ({ artNo: r.artNo, name: r.name, brand: r.brand, color: r.color, category: r.category, sold: r.sold, stock: r.stock, sizes: r.sizes || null, since: r.since || '', note: r.note || '' });
 const teamData = { anfragenCode: old.anfragenCode || '', id: weekId, from: w.from, to: w.to, demo: false, updated: w.updated, focus: w.focus, bestseller: bestShown.map(teamRow), penner: penShown.map(teamRow), screen: adminData.screen };
-const pubItem = (r, sec) => ({ id: rid(r), name: r.name, brand: r.brand || '', category: r.color || r.category || '', price: r.price ?? null, image: r.image || '',
+const pubItem = (r, sec) => ({ id: rid(r), name: r.name, brand: r.brand || '', category: (extras[rid(r)] || {}).farbe || '', price: r.price ?? null, image: r.image || '',
+  story: (extras[rid(r)] || {}).text || '', matches: (extras[rid(r)] || {}).passt || [],
   variants: r.sizes ? { label: 'Größe', all: r.sizes.all, available: r.sizes.available } : { label: 'Größe', all: [], available: [] },
   signal: sec === 'hot' ? { type: 'sold', sold: r.sold, weeks: 1 } : { type: 'none' } });
-const screenData = hot && rad ? { meta: { demo: false, updated: weekLabel(weekId) }, hottest: [pubItem(hot, 'hot')], radar: [pubItem(rad, 'radar')] } : null;
+const screenData = hot && rad ? { meta: { demo: false, updated: weekLabel(weekId), store: storeName }, hottest: [pubItem(hot, 'hot')], radar: [pubItem(rad, 'radar')] } : null;
 
 await sbSave('admin', await encryptFor(adminData, pub));
 await sbSave('team', await encryptFor(teamData, pub));
 if (screenData) await sbSave('screen', screenData);
-console.log(JSON.stringify({ gespeichert: weekLabel(weekId), hottest: pickInfo(hot), radar: pickInfo(rad), bilder: Object.keys(images).length }, null, 2));
+console.log(JSON.stringify({ gespeichert: weekLabel(weekId), hottest: pickInfo(hot), radar: pickInfo(rad), bilder: [hot, rad].filter((r) => r && r.image).length, texte: [hot, rad].filter((r) => r && (extras[rid(r)] || {}).text).length }, null, 2));

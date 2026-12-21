@@ -119,7 +119,15 @@ input, textarea { font: inherit; color: inherit; }
 .d-name { font-size: clamp(2rem, 5.4vmin, 3.4rem); margin: .3em 0 0; }
 .d-brand { font-size: clamp(14px, .92rem, 19px); color: var(--dark); letter-spacing: .08em; text-transform: uppercase; }
 .d-price { font-size: clamp(1.2rem, 2.6vmin, 1.8rem); font-weight: 500; font-variant-numeric: tabular-nums; margin-top: .7em; }
-.d-story { margin: 1.3em 0 0; font-size: clamp(15px, 1rem, 21px); line-height: 1.52; max-width: 36em; }
+.d-story { margin: 1.3em 0 0; font-size: clamp(15px, 1rem, 21px); line-height: 1.55; max-width: 36em; }
+.d-story p { margin: 0 0 .8em; }
+.d-story p:first-child { font-size: 1.12em; line-height: 1.45; }
+.match { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .8rem; }
+.match li { display: flex; flex-direction: column; gap: .15rem; font-size: clamp(13px, .85rem, 17px); }
+.m-art { aspect-ratio: 3 / 4; background: #f1efea; display: grid; place-items: center; overflow: hidden; margin-bottom: .35rem; }
+.m-art img { width: 100%; height: 100%; object-fit: contain; }
+.m-brand { letter-spacing: .08em; text-transform: uppercase; font-size: .8em; color: var(--mid); }
+.m-price { font-weight: 600; }
 .d-sec { margin-top: 2.2em; }
 .d-sec > .label { display: block; margin-bottom: .8em; }
 .specs { display: grid; gap: 1px; background: var(--line); border-block: 1px solid var(--line); margin: 0; }
@@ -129,6 +137,8 @@ input, textarea { font: inherit; color: inherit; }
 .vars { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; list-style: none; }
 .vars li { min-width: 3.1em; min-height: 44px; display: grid; place-items: center; padding: 0 .7em; border: 1px solid var(--ink); font-size: clamp(14px, .9rem, 18px); font-variant-numeric: tabular-nums; }
 .vars li.out { border-color: var(--line); color: var(--mid); text-decoration: line-through; }
+#clock, #flag, #toSave { display: none !important; }
+.set-stand { margin: .2rem 0 0; font-weight: 600; }
 .vars--pick li { padding: 0; border: 0; }
 .vars--pick button { min-width: 3.1em; min-height: 48px; padding: 0 .8em; border: 1px solid var(--ink); background: transparent; color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
 .vars--pick button[aria-pressed="true"] { background: var(--ink); color: var(--paper, #fff); }
@@ -343,6 +353,7 @@ input, textarea { font: inherit; color: inherit; }
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle">
     <h2 id="setTitle">Einstellungen</h2>
     <p>Nur für das Personal. Kundinnen und Kunden sehen diesen Bereich nicht.</p>
+    <p class="set-stand" id="setStand"></p>
     <h3>Anzeige</h3>
     <div class="row">
       <button type="button" class="btn btn--solid" id="btnPresent">Präsentation starten</button>
@@ -354,7 +365,7 @@ input, textarea { font: inherit; color: inherit; }
     <label class="field"><span>Wechselzeit: <span class="num" id="ivVal"></span> Sekunden</span><input type="range" id="iv" min="8" max="60" step="2"></label>
     <label class="field"><span>Produkte pro Bereich: <span class="num" id="limVal"></span></span><input type="range" id="lim" min="1" max="5" step="1"></label>
     <label class="field"><span>Name dieses Tablets, wird an der Kassa angezeigt (z. B. Koje 1)</span><input type="text" id="devIn" maxlength="40" autocomplete="off" placeholder="z. B. Koje 1"></label>
-    <label class="field"><span>Geschäftsname (leer lassen für keinen)</span><input type="text" id="storeIn" maxlength="40" autocomplete="off" placeholder="z. B. Name des Geschäfts"></label>
+    <label class="field"><span>Geschäftsname nur für dieses Gerät ändern (leer = automatisch)</span><input type="text" id="storeIn" maxlength="40" autocomplete="off" placeholder="z. B. Name des Geschäfts"></label>
     <h3>Daten</h3>
     <div class="status" id="dataStatus" data-err="false"></div>
     <div class="row" style="margin-top:.7rem"><button type="button" class="btn" id="btnReload">Jetzt neu laden</button></div>
@@ -486,7 +497,10 @@ input, textarea { font: inherit; color: inherit; }
       lead: x.lead ? String(x.lead) : '', requestLabel: x.requestLabel ? String(x.requestLabel).slice(0, 40) : '', story: x.story ? String(x.story) : '',
       specs: Array.isArray(x.specs) ? x.specs.filter(function (r) { return Array.isArray(r) && r.length >= 2; }).slice(0, 8) : [],
       variants: { label: v.label ? String(v.label) : 'Größe', all: Array.isArray(v.all) ? v.all.map(String) : [], available: Array.isArray(v.available) ? v.available.map(String) : [] },
-      signal: x.signal && typeof x.signal === 'object' ? x.signal : { type: 'none' }
+      signal: x.signal && typeof x.signal === 'object' ? x.signal : { type: 'none' },
+      matches: Array.isArray(x.matches) ? x.matches.filter(function (m) { return m && typeof m.name === 'string' && m.name.trim(); }).slice(0, 4).map(function (m) {
+        return { name: String(m.name), brand: m.brand ? String(m.brand) : '', price: m.price != null && isFinite(Number(m.price)) ? Number(m.price) : null,
+          image: typeof m.image === 'string' && /^https?:/i.test(m.image) ? m.image : '' }; }) : []
     };
   }
   function normalize(raw) {
@@ -496,7 +510,7 @@ input, textarea { font: inherit; color: inherit; }
       return list.map(function (x, i) { return normItem(x, i, pre, label); });
     }
     var m = raw.meta || {};
-    return { meta: { demo: m.demo != null ? !!m.demo : true, updated: m.updated ? String(m.updated) : '' },
+    return { meta: { demo: m.demo != null ? !!m.demo : true, updated: m.updated ? String(m.updated) : '', store: m.store ? String(m.store).slice(0, 60) : '' },
       hottest: mk(raw.hottest || raw.bestseller, 'h', 'hottest'), radar: mk(raw.radar || raw.underrated, 'r', 'radar') };
   }
   function listOf(sec) { return state.data[SECTIONS[sec].key].slice(0, state.limit); }
@@ -621,11 +635,13 @@ input, textarea { font: inherit; color: inherit; }
     var sv = isSaved(it.id), rq = (!needsSize(it) || !!cur) && recentReq(it.id, cur);
     $('#dBody').innerHTML = '<div class="art d-art" id="dArt"></div><span class="d-brand">' + esc(it.brand) + '</span>' +
       '<h2 class="d-name name-serif" id="dName">' + esc(it.name) + '</h2><div class="d-price">' + (it.price != null ? euro.format(it.price) : '') + '</div>' +
-      (it.story ? '<p class="d-story">' + esc(it.story) + '</p>' : '') +
+      (it.story ? '<div class="d-story">' + it.story.split(/\n\s*\n/).map(function (t) { return '<p>' + esc(t.trim()) + '</p>'; }).join('') + '</div>' : '') +
       (sig.html ? '<div class="d-sec"><span class="label">' + esc(sig.label) + '</span><div class="sig">' + sig.html + '</div></div>' : '') + specs + vars +
       '<div class="d-acts"><button type="button" class="d-act d-act--primary" data-act="req" aria-pressed="' + rq + '">' + (rq ? 'Angefragt' : esc(reqLabel(it))) + '</button>' +
-      '<button type="button" class="d-act" data-act="save" aria-pressed="' + sv + '">' + (sv ? 'Gemerkt' : 'Merken') + '</button>' +
       (listOf(sec).length > 1 ? '<button type="button" class="d-act" data-act="next">Nächstes Produkt</button>' : '') + '</div>' +
+      (it.matches.length ? '<div class="d-sec d-match"><span class="label">Das passt dazu</span><ul class="match">' + it.matches.map(function (m) {
+        return '<li><div class="m-art">' + (m.image ? '<img src="' + esc(m.image) + '" alt="" loading="lazy">' : '') + '</div><span class="m-brand">' + esc(m.brand) + '</span><span class="m-name">' + esc(m.name) + '</span>' +
+          (m.price != null ? '<span class="m-price">' + euro.format(m.price) + '</span>' : '') + '</li>'; }).join('') + '</ul><p class="note">Fragen Sie gerne, wir bringen es Ihnen mit in die Kabine.</p></div>' : '') +
       (rq ? '<p class="note">Ihre Anfrage' + (cur ? ' (' + esc(sizeText(cur)) + ')' : '') + ' ist notiert. Ein Mitarbeiter meldet sich.</p>' : '') +
       (state.data.meta.demo ? '<p class="note">Demodaten. Die Angaben zu diesem Produkt sind erfunden.</p>' : '');
     paintArt($('#dArt'), it, false);
@@ -635,7 +651,9 @@ input, textarea { font: inherit; color: inherit; }
     if (state.data.meta.demo) { f.textContent = 'Demodaten'; f.hidden = false; }
     else if (state.data.meta.updated) { f.textContent = 'Stand ' + state.data.meta.updated; f.hidden = false; }
     else f.hidden = true;
-    $('#welcome').textContent = state.storeName ? 'Willkommen bei ' + state.storeName + '.' : 'Willkommen.';
+    var shop = state.storeName || state.data.meta.store || '';
+    $('#welcome').textContent = shop ? 'Willkommen bei ' + shop + '.' : 'Willkommen.';
+    $('#setStand').textContent = state.data.meta.demo ? 'Es laufen Demodaten.' : (state.data.meta.updated ? 'Daten: Stand ' + state.data.meta.updated : '');
     $('#hint').textContent = (state.view === 'home' || listOf(state.section).length < 2) ? '' : 'Wischen oder Pfeile für das nächste Produkt';
   }
   function tickClock() { $('#clock').textContent = new Date().toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' }); }
@@ -1356,16 +1374,17 @@ input, textarea { font: inherit; color: inherit; }
     hist.sort(function (a, b) { return String(b.week).localeCompare(String(a.week)); });
     var weeks = (Array.isArray(old.weeks) ? old.weeks : []).filter(function (x) { return x.id !== w.id && !x.demo; });
     weeks.push(w); weeks.sort(function (a, b) { return String(b.id).localeCompare(String(a.id)); });
-    var adminData = { nos: Array.isArray(old.nos) ? old.nos : [], anfragenCode: old.anfragenCode || '', screen: { week: w.id, hot: hot ? rid(hot) : '', radar: rad ? rid(rad) : '' }, history: hist.slice(0, 40), weeks: weeks.slice(0, 12), requests: null };
+    var adminData = { extras: old.extras || {}, storeName: old.storeName || '', nos: Array.isArray(old.nos) ? old.nos : [], anfragenCode: old.anfragenCode || '', screen: { week: w.id, hot: hot ? rid(hot) : '', radar: rad ? rid(rad) : '' }, history: hist.slice(0, 40), weeks: weeks.slice(0, 12), requests: null };
     function teamRow(r) { return { artNo: r.artNo, name: r.name, brand: r.brand, color: r.color, category: r.category, sold: r.sold, stock: r.stock, sizes: r.sizes || null, since: r.since || '', note: r.note || '' }; }
     var teamData = { anfragenCode: old.anfragenCode || '', id: w.id, from: w.from, to: w.to, demo: false, updated: w.updated, focus: w.focus,
       bestseller: w.bestseller.map(teamRow), penner: w.penner.map(teamRow), screen: { hot: hot ? rid(hot) : '', radar: rad ? rid(rad) : '' } };
     function pub(r, sec) {
-      return { id: rid(r), name: r.name, brand: r.brand || '', category: r.category || '', price: r.price != null ? r.price : null,
+      var ex = (old.extras || {})[r.artNo] || {};
+      return { id: rid(r), name: r.name, brand: r.brand || '', category: ex.farbe || '', price: r.price != null ? r.price : null, image: ex.bild || '', story: ex.text || '', matches: ex.passt || [],
         variants: r.sizes ? { label: 'Größe', all: r.sizes.all, available: r.sizes.available } : { label: 'Größe', all: [], available: [] },
         signal: sec === 'hot' ? { type: 'sold', sold: r.sold, weeks: 1 } : { type: 'none' } };
     }
-    var screenData = hot && rad ? { meta: { demo: false, updated: weekLabel(w.id) }, hottest: [pub(hot, 'hot')], radar: [pub(rad, 'radar')] } : null;
+    var screenData = hot && rad ? { meta: { demo: false, updated: weekLabel(w.id), store: old.storeName || 'Sagmeister Der Mann' }, hottest: [pub(hot, 'hot')], radar: [pub(rad, 'radar')] } : null;
     imp.saving = true; renderImport('Wird verschlüsselt und gespeichert …');
     Promise.all([encFor(adminData), encFor(teamData)]).then(function (enc) {
       return sbSave('admin', enc[0]).then(function () { return sbSave('team', enc[1]); }).then(function () { return screenData ? sbSave('screen', screenData) : null; });
