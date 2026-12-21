@@ -49,18 +49,92 @@
   function listOf(sec) { return state.data[SECTIONS[sec].key].slice(0, state.limit); }
   function current(sec) { var l = listOf(sec); return l[Math.min(state.idx[sec], l.length - 1)]; }
 
+  // Marke und Teil in einer Zeile: „Ein Cashmere-Pullover der Marke Zegna“. Den Artikel nur, wenn das Geschlecht sicher ist.
+  function itemLine(it) {
+    var art = /(jacke|hose|weste|krawatte|mütze|tasche|jeans|chino|fliege|kappe)$/i.test(it.name) ? 'Eine ' :
+      /(pullover|pulli|blazer|sakko|hemd|mantel|shirt|polo|anzug|gürtel|schal|cardigan|parka|hoodie|rollkragen|troyer|blouson)$/i.test(it.name) ? 'Ein ' : '';
+    return art + it.name + (it.brand ? ' der Marke ' + it.brand : '');
+  }
   // Ohne Foto (oder wenn es nicht lädt) steht die Marke als Schriftbild da, nie ein falsches Teil.
   function noImg(item) { return '<span class="noimg" aria-hidden="true">' + esc(item.brand || item.name) + '</span>'; }
+  /* ---- Produktfotos immer auf Weiß ----
+     Einfarbige Studio-Hintergründe (z. B. Beige) werden im Browser weiß gerechnet. Nur Hintergrund und Schatten ändern sich,
+     das Teil selbst bleibt, wie es ist. Fotos mit unruhigem Hintergrund oder ohne Freigabe (CORS) bleiben unverändert. */
+  var fotos = {};
+  function setFoto(img, url) {
+    (fotos[url] = fotos[url] || fotoWeiss(url)).then(function (f) { if (f.cors) img.crossOrigin = 'anonymous'; img.src = f.src; });
+  }
+  function fotoWeiss(url) {
+    return new Promise(function (done) {
+      var im = new Image(); im.crossOrigin = 'anonymous';
+      im.onerror = function () { delete fotos[url]; done({ src: url }); };
+      im.onload = function () {
+        try {
+          var c = weissRechnen(im);
+          if (c) c.toBlob(function (b) { done(b ? { src: URL.createObjectURL(b) } : { src: url, cors: true }); }, 'image/png');
+          else done({ src: url, cors: true });
+        } catch (e) { done({ src: url }); }
+      };
+      im.src = url;
+    });
+  }
+  // Gibt null zurück, wenn nichts zu tun ist.
+  function weissRechnen(im) {
+    var z = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.round(im.naturalWidth * z), h = Math.round(im.naturalHeight * z), n = w * h;
+    if (w < 20 || h < 20) return null;
+    var c = document.createElement('canvas'); c.width = w; c.height = h;
+    var x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(im, 0, 0, w, h);
+    var pic = x.getImageData(0, 0, w, h), d = pic.data, i, k, rand = [];
+    for (i = 0; i < w; i++) rand.push(i, n - w + i);
+    for (i = 1; i < h - 1; i++) rand.push(i * w, i * w + w - 1);
+    // Farbe des Hintergrunds: Mittelwert am Rand. Nur weiter, wenn der Rand hell und einfarbig ist.
+    var bg = [0, 1, 2].map(function (ch) { return rand.map(function (p) { return d[p * 4 + ch]; }).sort(function (a, b) { return a - b; })[rand.length >> 1]; });
+    if (Math.min.apply(null, bg) >= 253 || Math.min.apply(null, bg) < 150) return null;
+    var nah = rand.filter(function (p) { return Math.abs(d[p * 4] - bg[0]) < 16 && Math.abs(d[p * 4 + 1] - bg[1]) < 16 && Math.abs(d[p * 4 + 2] - bg[2]) < 16; });
+    if (nah.length < rand.length * .8) return null;
+    // Vom Rand nach innen: Hintergrund und weicher Schatten haben denselben Farbton und ändern sich langsam, die Kante des Teils springt.
+    var bb = bg[0] * bg[0] + bg[1] * bg[1] + bg[2] * bg[2], hell = new Float32Array(n), ok = new Uint8Array(n), maske = new Uint8Array(n), q = new Int32Array(n), a = 0, e = 0;
+    for (i = 0; i < n; i++) {
+      k = (d[i * 4] * bg[0] + d[i * 4 + 1] * bg[1] + d[i * 4 + 2] * bg[2]) / bb; hell[i] = k;
+      ok[i] = k > .3 && k < 1.15 && Math.abs(d[i * 4] - k * bg[0]) < 9 && Math.abs(d[i * 4 + 1] - k * bg[1]) < 9 && Math.abs(d[i * 4 + 2] - k * bg[2]) < 9 ? 1 : 0;
+    }
+    nah.forEach(function (p) { maske[p] = 1; q[e++] = p; });
+    function geh(von, p) { if (!maske[p] && ok[p] && Math.abs(hell[p] - hell[von]) < .035) { maske[p] = 1; q[e++] = p; } }
+    while (a < e) {
+      var p = q[a++], px = p % w;
+      if (px > 0) geh(p, p - 1); if (px < w - 1) geh(p, p + 1); if (p >= w) geh(p, p - w); if (p < n - w) geh(p, p + w);
+    }
+    // Weiß rechnen, an der Kante weich auslaufend
+    for (i = 0; i < n; i++) {
+      var s = 0, m = 0, ix = i % w, iy = (i - ix) / w;
+      if (ix > 0 && ix < w - 1 && iy > 0 && iy < h - 1) {
+        for (var yy = -w; yy <= w; yy += w) for (var xx = -1; xx <= 1; xx++) { s += maske[i + yy + xx]; m++; }
+      } else { s = maske[i]; m = 1; }
+      var t = maske[i] ? 1 : s / m; if (!t) continue;
+      // Rauschen im Hintergrund wird reines Weiß, der Schatten läuft weich dorthin aus
+      var f = maske[i] ? Math.min(1, Math.max(0, (hell[i] - .8) / .17)) : 0; f = f * f * (3 - 2 * f);
+      for (k = 0; k < 3; k++) { var v = d[i * 4 + k] * (1 + t * (255 / bg[k] - 1)); d[i * 4 + k] = v + (255 - v) * f; }
+    }
+    x.putImageData(pic, 0, 0);
+    // Leeren Rand abschneiden, damit das Teil so groß und mittig steht wie die anderen
+    var zl = new Uint32Array(h), sp = new Uint32Array(w);
+    for (i = 0; i < n; i++) if (!maske[i] || hell[i] < .85) { zl[(i / w) | 0]++; sp[i % w]++; }
+    function voll(z) { return z > 3; }
+    var o = zl.findIndex(voll), u = h - 1 - zl.slice().reverse().findIndex(voll), l = sp.findIndex(voll), re = w - 1 - sp.slice().reverse().findIndex(voll);
+    if (o < 0 || l < 0 || u - o < h * .2 || re - l < w * .2) return c;
+    var rd = Math.round(Math.max(u - o, re - l) * .08); o = Math.max(0, o - rd); l = Math.max(0, l - rd); u = Math.min(h, u + rd); re = Math.min(w, re + rd);
+    var c2 = document.createElement('canvas'); c2.width = re - l; c2.height = u - o; c2.getContext('2d').drawImage(c, -l, -o); return c2;
+  }
   function paintArt(el, item, animate) {
     var old = el.querySelector('img');
-    if (item.image && old && old.getAttribute('src') === item.image) return;
+    if (item.image && old && old.getAttribute('data-foto') === item.image) return;
     var turn = el._turn = (el._turn || 0) + 1;
     el.innerHTML = item.image ? '' : noImg(item);
     if (item.image) {
       var img = new Image(); img.className = 'photo'; img.alt = item.name;
       img.addEventListener('load', function () { if (el._turn === turn) { el.innerHTML = ''; el.appendChild(img); } });
       img.addEventListener('error', function () { if (el._turn === turn) el.innerHTML = noImg(item); });
-      img.src = item.image;
+      img.setAttribute('data-foto', item.image); setFoto(img, item.image);
     }
     if (animate) { el.classList.remove('art-swap'); void el.offsetWidth; el.classList.add('art-swap'); }
   }
@@ -232,8 +306,8 @@
     ['hot', 'radar'].forEach(function (sec) {
       var it = current(sec), suf = sec === 'hot' ? 'Hot' : 'Radar';
       paintArt($('#art' + suf), it, animate);
-      $('#name' + suf).textContent = it.name;
-      $('#meta' + suf).textContent = [it.brand, it.price != null ? euro.format(it.price) : ''].filter(Boolean).join('  ·  ');
+      $('#name' + suf).textContent = itemLine(it);
+      $('#meta' + suf).textContent = it.price != null ? euro.format(it.price) : '';
     });
   }
   function renderBrowse(animate) {
@@ -277,14 +351,13 @@
       (story.length > 1 ? '<div class="d-story">' + story.slice(1).map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') + '</div>' : '') +
       (sig.html ? '<div class="d-sec"><span class="label">' + esc(sig.label) + '</span><div class="sig">' + sig.html + '</div></div>' : '') + specs +
       (it.matches.length ? '<div class="d-sec d-match"><span class="label">Das passt dazu</span><ul class="match">' + it.matches.map(function (m) {
-        return '<li><div class="m-art">' + (m.image ? '<img src="' + esc(m.image) + '" alt="" loading="lazy">' : '') + '</div><span class="m-brand">' + esc(m.brand) + '</span><span class="m-name">' + esc(m.name) + '</span>' +
+        return '<li><div class="m-art">' + (m.image ? '<img data-foto="' + esc(m.image) + '" alt="">' : '') + '</div><span class="m-brand">' + esc(m.brand) + '</span><span class="m-name">' + esc(m.name) + '</span>' +
           (m.price != null ? '<span class="m-price">' + euro.format(m.price) + '</span>' : '') + '</li>'; }).join('') + '</ul><p class="note">Fragen Sie gerne, wir bringen es Ihnen mit in die Kabine.</p></div>' : '') +
       (state.data.meta.demo ? '<p class="note">Demodaten. Die Angaben zu diesem Produkt sind erfunden.</p>' : '');
     paintArt($('#dArt'), it, false);
+    $('#dBody').querySelectorAll('.m-art img').forEach(function (img) { setFoto(img, img.getAttribute('data-foto')); });
   }
   function renderChrome() {
-    var shop = state.storeName || state.data.meta.store || '';
-    $('#welcome').textContent = shop ? 'Willkommen bei ' + shop + '.' : 'Willkommen.';
     $('#setStand').textContent = state.data.meta.demo ? 'Es laufen Demodaten.' : (state.data.meta.updated ? 'Daten: Stand ' + state.data.meta.updated : '');
     $('#hint').textContent = (state.view === 'home' || listOf(state.section).length < 2) ? '' : 'Wischen oder Pfeile für das nächste Produkt';
   }
@@ -748,27 +821,28 @@
     try { var q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch (e) { return ''; }
   }
   function itemLink(it) { return location.origin + location.pathname + '?s=fenster#teil=' + encodeURIComponent(it.id); }
+  // Kurze Beschreibung: "lead", sonst die erste kurze Stelle aus dem Text (höchstens 80 Zeichen, nie mitten im Satz abgeschnitten)
   function hookOf(it) {
-    var t = ((it.story || '').split(/\n\s*\n/)[0] || '').trim();
-    if (t.length <= 140) return t;
-    var m = t.match(/^.*?[.!?](\s|$)/); return (m ? m[0] : t).trim();
+    if (it.lead && it.lead.length <= 80) return it.lead;
+    var ps = (it.story || '').split(/\n\s*\n/).map(function (t) { return t.trim(); }).filter(Boolean);
+    for (var i = 0; i < ps.length; i++) {
+      if (ps[i].length <= 80) return ps[i];
+      var m = ps[i].match(/^.*?[.!?](?=\s|$)/); if (m && m[0].length <= 80) return m[0];
+    }
+    return '';
   }
   function winSlide(sec, it) {
-    var hot = sec === 'hot', shop = state.storeName || state.data.meta.store || '';
+    var hot = sec === 'hot', hook = hookOf(it);
     return '<div class="w-slide w-slide--' + sec + '" data-sec="' + sec + '">' +
-      '<div class="w-art"><div class="w-frame">' + (it.image ? '<img src="' + esc(it.image) + '" alt="">' : noImg(it)) +
+      '<div class="w-art"><div class="w-frame">' + (it.image ? '<img data-foto="' + esc(it.image) + '" alt="">' : noImg(it)) +
         (hot ? '' : '<span class="gem">Hidden Gem</span>') + '</div></div>' +
-      '<div class="w-text"><div>' +
-        '<div class="w-top"><span>' + esc(shop) + '</span><span class="mark">' + LOGO + '</span></div>' +
-        '<h2 class="w-kick">' + (hot ? 'The <em>Hottest</em>' : 'Under the <em>Radar</em>') + '</h2>' +
-        '<p class="w-sub">' + (hot ? 'Unser angesagtester Artikel.' : 'Die besten Fundstücke sind nicht immer die offensichtlichsten.') + '</p>' +
-      '</div><div>' +
-        (it.brand ? '<p class="w-brand">' + esc(it.brand) + '</p>' : '') +
-        '<p class="w-name">' + esc(it.name) + '</p>' + (it.category ? '<p class="w-color">' + esc(it.category) + '</p>' : '') +
-        (hookOf(it) ? '<p class="w-hook">' + esc(hookOf(it)) + '</p>' : '') +
+      '<div class="w-text"><div class="w-top"><span class="mark">' + LOGO + '</span></div>' +
+      '<div class="w-main"><h2 class="w-kick">' + (hot ? 'The <em>Hottest</em>' : 'Under the <em>Radar</em>') + '</h2>' +
+        '<p class="w-sub">' + (hot ? 'Unser angesagtester Artikel.' : 'Zu gut zum Übersehen.') + '</p>' +
+        (hook ? '<p class="w-hook">' + esc(hook) + '</p>' : '') +
+        '<p class="w-line">' + esc(itemLine(it)) + (it.price != null ? ' <span class="w-price">' + euro.format(it.price) + '</span>' : '') + '</p>' +
       '</div><div class="w-foot">' +
-        '<span class="w-price">' + (it.price != null ? euro.format(it.price) : '') + '</span>' +
-        '<div class="w-qr"><span class="w-qr-txt"><b>Mehr entdecken</b>Mit der Handykamera scannen</span><div class="w-qr-code">' + qrSvg(itemLink(it)) + '</div></div>' +
+        '<div class="w-qr"><div class="w-qr-code">' + qrSvg(itemLink(it)) + '</div><span class="w-qr-txt">Mehr entdecken</span></div>' +
       '</div></div><div class="w-bar"></div></div>';
   }
   function winRender() {
@@ -779,6 +853,7 @@
     // Lädt das Foto nicht, steht die Marke im Rahmen statt einer leeren Fläche
     el.querySelectorAll('.w-frame img').forEach(function (img) {
       img.addEventListener('error', function () { img.outerHTML = noImg(listOf(img.closest('.w-slide').getAttribute('data-sec'))[0]); });
+      setFoto(img, img.getAttribute('data-foto'));
     });
     el.style.setProperty('--wdur', win.dur + 'ms');
     win.i = win.i % Math.max(1, parts.length); winShow();
