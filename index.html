@@ -129,6 +129,12 @@ input, textarea { font: inherit; color: inherit; }
 .vars { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; list-style: none; }
 .vars li { min-width: 3.1em; min-height: 44px; display: grid; place-items: center; padding: 0 .7em; border: 1px solid var(--ink); font-size: clamp(14px, .9rem, 18px); font-variant-numeric: tabular-nums; }
 .vars li.out { border-color: var(--line); color: var(--mid); text-decoration: line-through; }
+.vars--pick li { padding: 0; border: 0; }
+.vars--pick button { min-width: 3.1em; min-height: 48px; padding: 0 .8em; border: 1px solid var(--ink); background: transparent; color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
+.vars--pick button[aria-pressed="true"] { background: var(--ink); color: var(--paper, #fff); }
+.vars--pick button:disabled { border-color: var(--line); color: var(--mid); text-decoration: line-through; cursor: default; }
+.vars--pick .unsure { font-size: .85em; }
+.size-hint { margin: .6rem 0 0; font-size: clamp(14px, .9rem, 18px); }
 .d-acts { display: flex; flex-wrap: wrap; gap: 1px; background: var(--line); margin-top: 2.4em; border: 1px solid var(--line); }
 .d-act { flex: 1 1 10rem; min-height: 56px; display: flex; align-items: center; justify-content: center; gap: .6rem; background: var(--paper); font-weight: 500; }
 .d-act:hover, .d-act[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
@@ -526,14 +532,18 @@ input, textarea { font: inherit; color: inherit; }
   // Anfragen am Screen: nur auf diesem Gerät gespeichert, für das Personal sichtbar.
   function loadReqs() { var a = store.get('requests', []); if (!Array.isArray(a)) a = []; var cut = Date.now() - 30 * 864e5; return a.filter(function (r) { return r && r.t > cut; }).slice(-500); }
   function localCount(id, days) { var cut = Date.now() - days * 864e5; return loadReqs().filter(function (r) { return r.id === id && r.t > cut; }).length; }
-  function recentReq(id) { var cut = Date.now() - 10 * 60000; return loadReqs().some(function (r) { return r.id === id && r.t > cut; }); }
+  function recentReq(id, size) { var cut = Date.now() - 10 * 60000; return loadReqs().some(function (r) { return r.id === id && r.t > cut && (size === undefined || (r.size || '') === (size || '')); }); }
+  var pickedSize = {};
+  function needsSize(it) { return !!(it.variants && it.variants.available && it.variants.available.length); }
+  function sizeOf(it) { return pickedSize[it.id] || ''; }
+  function sizeText(sz) { return sz === '?' ? 'Größe unsicher' : (sz ? 'Gr. ' + sz : ''); }
   function reqLabel(it) { return it.requestLabel || 'Zur Anprobe anfragen'; }
   function openReqs() { var cut = Date.now() - 30 * 60000; return loadReqs().filter(function (r) { return !r.done && r.t > cut; }); }
   function ago(t) { var m = Math.round((Date.now() - t) / 60000); if (m < 1) return 'gerade eben'; if (m < 60) return 'vor ' + m + ' Min.'; return 'vor ' + Math.round(m / 60) + ' Std.'; }
   function renderReqList() {
     var l = openReqs().sort(function (a, b) { return b.t - a.t; });
     $('#reqList').innerHTML = l.length ? l.map(function (r) {
-      return '<div class="reqrow"><span><strong>' + esc(r.name) + '</strong><span class="reqwhen">' + ago(r.t) + '</span></span><button type="button" class="btn" data-done="' + r.t + '">Erledigt</button></div>';
+      return '<div class="reqrow"><span><strong>' + esc(r.name + (r.size ? ' · ' + sizeText(r.size) : '')) + '</strong><span class="reqwhen">' + ago(r.t) + '</span></span><button type="button" class="btn" data-done="' + r.t + '">Erledigt</button></div>';
     }).join('') : '<p>Keine offenen Anfragen.</p>';
   }
   function refreshReqUI() {
@@ -553,16 +563,19 @@ input, textarea { font: inherit; color: inherit; }
       .then(function (r) { if (!r.ok) throw new Error('Status ' + r.status); store.set('outbox', store.get('outbox', []).slice(q.length)); })
       .catch(function () {}).then(function () { sbBusy = false; });
   }
-  function sbSend(it, sec) {
+  function sbSend(it, sec, sz) {
     var q = store.get('outbox', []); if (!Array.isArray(q)) q = [];
-    q.push({ store: SB_STORE, item_id: String(it.id).slice(0, 80), item_name: String(it.name).slice(0, 120), section: sec, geraet: String(store.get('device', '') || '').slice(0, 40) || null, created_at: new Date().toISOString() });
+    q.push({ store: SB_STORE, item_id: String(it.id).slice(0, 80), item_name: String(it.name + (it.brand ? ' · ' + it.brand : '') + (sz ? ' · ' + sizeText(sz) : '')).slice(0, 120), section: sec, geraet: String(store.get('device', '') || '').slice(0, 40) || null, created_at: new Date().toISOString() });
     store.set('outbox', q.slice(-300)); sbFlush();
   }
   function sendReq() {
     if (state.mode !== 'interactive') return;
-    var it = current(state.section); if (recentReq(it.id)) return;
-    var a = loadReqs(); a.push({ id: it.id, name: it.name, t: Date.now(), done: false }); store.set('requests', a);
-    sbSend(it, state.section);
+    var it = current(state.section), sz = sizeOf(it);
+    if (needsSize(it) && !sz) { state.sizeHint = true; if (!state.detail) openDetail(); else renderDetail(); bumpIdle(); return; }
+    if (recentReq(it.id, sz)) return;
+    state.sizeHint = false;
+    var a = loadReqs(); a.push({ id: it.id, name: it.name, size: sz, t: Date.now(), done: false }); store.set('requests', a);
+    sbSend(it, state.section, sz);
     refreshReqUI(); bumpIdle();
   }
   function isSaved(id) { var m = store.get('saved', {}); return !!(m[id] && m[id].count > 0); }
@@ -585,10 +598,10 @@ input, textarea { font: inherit; color: inherit; }
     $('#bCat').textContent = it.category || '';
     $('#lead').textContent = it.lead || '';
     var sig = signalHTML(sec, it); $('#bSigLabel').textContent = sig.label; $('#bSignal').innerHTML = sig.html;
-    var sv = isSaved(it.id), rq = recentReq(it.id);
+    var sv = isSaved(it.id), rq = recentReq(it.id, sizeOf(it)) && (!needsSize(it) || !!sizeOf(it));
     $('#toReq').setAttribute('aria-pressed', String(rq));
     $('#reqTxt').textContent = rq ? 'Angefragt' : reqLabel(it);
-    $('#reqNote').textContent = rq ? 'Ihre Anfrage ist notiert. Ein Mitarbeiter meldet sich.' : '';
+    $('#reqNote').textContent = rq ? 'Ihre Anfrage (' + sizeText(sizeOf(it)) + ') ist notiert. Ein Mitarbeiter meldet sich.'.replace(' ()', '') : '';
     $('#toSave').setAttribute('aria-pressed', String(sv));
     $('#saveTxt').textContent = sv ? 'Gemerkt' : 'Merken';
     paintArt($('#artMain'), it, animate);
@@ -598,9 +611,14 @@ input, textarea { font: inherit; color: inherit; }
     var sec = state.section, it = current(sec), sig = signalHTML(sec, it);
     $('#dSection').textContent = SECTIONS[sec].title;
     var specs = it.specs.length ? '<div class="d-sec"><span class="label">Produktangaben</span><dl class="specs">' + it.specs.map(function (r) { return '<div class="spec"><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd></div>'; }).join('') + '</dl></div>' : '';
-    var vars = it.variants.all.length ? '<div class="d-sec"><span class="label">' + esc(it.variants.label) + '</span><ul class="vars">' + it.variants.all.map(function (v) {
-      var on = it.variants.available.indexOf(v) > -1; return '<li class="' + (on ? '' : 'out') + '">' + esc(v) + (on ? '' : '<span class="sr"> nicht vorrätig</span>') + '</li>'; }).join('') + '</ul></div>' : '';
-    var sv = isSaved(it.id), rq = recentReq(it.id);
+    var cur = sizeOf(it), pick = state.mode === 'interactive';
+    var vars = it.variants.all.length ? '<div class="d-sec"><span class="label">' + esc(it.variants.label) + (pick ? ' wählen' : '') + '</span><ul class="vars' + (pick ? ' vars--pick' : '') + '">' + it.variants.all.map(function (v) {
+      var on = it.variants.available.indexOf(v) > -1;
+      if (pick) return '<li><button type="button" data-size="' + esc(v) + '" aria-pressed="' + (cur === v) + '"' + (on ? '' : ' disabled') + '>' + esc(v) + (on ? '' : '<span class="sr"> nicht vorrätig</span>') + '</button></li>';
+      return '<li class="' + (on ? '' : 'out') + '">' + esc(v) + (on ? '' : '<span class="sr"> nicht vorrätig</span>') + '</li>'; }).join('') +
+      (pick && it.variants.available.length ? '<li><button type="button" class="unsure" data-size="?" aria-pressed="' + (cur === '?') + '">Weiß nicht</button></li>' : '') + '</ul>' +
+      (pick && state.sizeHint && !cur ? '<p class="size-hint" role="alert">Bitte zuerst eine Größe wählen.</p>' : '') + '</div>' : '';
+    var sv = isSaved(it.id), rq = (!needsSize(it) || !!cur) && recentReq(it.id, cur);
     $('#dBody').innerHTML = '<div class="art d-art" id="dArt"></div><span class="d-brand">' + esc(it.brand) + '</span>' +
       '<h2 class="d-name name-serif" id="dName">' + esc(it.name) + '</h2><div class="d-price">' + (it.price != null ? euro.format(it.price) : '') + '</div>' +
       (it.story ? '<p class="d-story">' + esc(it.story) + '</p>' : '') +
@@ -608,7 +626,7 @@ input, textarea { font: inherit; color: inherit; }
       '<div class="d-acts"><button type="button" class="d-act d-act--primary" data-act="req" aria-pressed="' + rq + '">' + (rq ? 'Angefragt' : esc(reqLabel(it))) + '</button>' +
       '<button type="button" class="d-act" data-act="save" aria-pressed="' + sv + '">' + (sv ? 'Gemerkt' : 'Merken') + '</button>' +
       (listOf(sec).length > 1 ? '<button type="button" class="d-act" data-act="next">Nächstes Produkt</button>' : '') + '</div>' +
-      (rq ? '<p class="note">Ihre Anfrage ist notiert. Ein Mitarbeiter meldet sich.</p>' : '') +
+      (rq ? '<p class="note">Ihre Anfrage' + (cur ? ' (' + esc(sizeText(cur)) + ')' : '') + ' ist notiert. Ein Mitarbeiter meldet sich.</p>' : '') +
       (state.data.meta.demo ? '<p class="note">Demodaten. Die Angaben zu diesem Produkt sind erfunden.</p>' : '');
     paintArt($('#dArt'), it, false);
   }
@@ -657,7 +675,7 @@ input, textarea { font: inherit; color: inherit; }
     clearTimeout(state.idleT);
     if (state.mode !== 'interactive') return;
     if (state.view === 'home' && !state.detail && !state.settings) return;
-    state.idleT = setTimeout(function () { if (state.settings) return; closeDetail(); setView('home'); }, 90000);
+    state.idleT = setTimeout(function () { if (state.settings) return; pickedSize = {}; state.sizeHint = false; closeDetail(); setView('home'); }, 90000);
   }
   function startRotation() {
     clearInterval(state.timer); root.style.setProperty('--dur', state.interval + 's');
@@ -730,6 +748,8 @@ input, textarea { font: inherit; color: inherit; }
     $('#dClose').addEventListener('click', closeDetail);
     $('#scrim').addEventListener('click', closeDetail);
     $('#dBody').addEventListener('click', function (e) {
+      var z = e.target.closest('[data-size]');
+      if (z && !z.disabled) { var cit = current(state.section), v = z.getAttribute('data-size'); pickedSize[cit.id] = pickedSize[cit.id] === v ? '' : v; state.sizeHint = false; renderBrowse(false); bumpIdle(); return; }
       var b = e.target.closest('[data-act]'); if (!b) return; var a = b.getAttribute('data-act');
       if (a === 'save') toggleSave(); else if (a === 'req') sendReq(); else step(1);
     });
