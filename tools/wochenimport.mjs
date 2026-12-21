@@ -175,16 +175,25 @@ const blob = await sbRow('admin').catch(() => null);
 if (blob) old = await decryptBlob(blob, priv);
 else old = await decryptBlob(JSON.parse(fs.readFileSync(path.join(ROOT, 'admin.enc.json'), 'utf8')), priv);
 old = old || {};
+// Never-out-of-Stock: Dauerartikel nie als "The Hottest". Liste liegt verschlüsselt im Dashboard (old.nos),
+// dazu gilt: ab 50 Stück Bestand wie ein Dauerartikel behandeln.
+const nos = Array.isArray(old.nos) ? old.nos.map(String) : [];
+const nk = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+const isNos = (r) => (r.stock != null && r.stock >= 50) || nos.some((n) => { const k = nk(n); return k && (nk(r.artNo) === k || nk(r.brand + r.artNo).includes(k) || nk(r.artNo).startsWith(k)); });
+const nosOut = bestAll.filter(isNos);
+const bestF = bestAll.filter((r) => !isNos(r));
+best.length = 0; best.push(...bestF.slice(0, 3));
+best.forEach((r) => { if (r.stock != null && r.stock <= 3) r.note = 'fast ausverkauft, nachbestellen prüfen'; });
 const hist = (old.history || []).filter((h) => h && h.week !== weekId);
 const paused = (id) => hist.some((h) => { const d = wkDiff(weekId, h.week); return d > 0 && d <= 6 && ((h.hot && String(h.hot.id) === id) || (h.radar && String(h.radar.id) === id)); });
-const hot = bestAll.find((r) => !paused(rid(r))) || null;
+const hot = bestF.find((r) => !paused(rid(r))) || null;
 const rad = pen.find((r) => !paused(rid(r))) || null;
 const penShown = pen.slice(0, 3); if (rad && !penShown.some((r) => rid(r) === rid(rad))) penShown[2] = rad;
 const bestShown = best.slice(); if (hot && !bestShown.some((r) => rid(r) === rid(hot))) bestShown[2] = hot;
 
 const pickInfo = (r) => r && { artNo: r.artNo, brand: r.brand, category: r.category, color: r.color, price: r.price, sold: r.sold, stock: r.stock };
 if (onlyPick) {
-  console.log(JSON.stringify({ woche: weekId, spalten: Object.fromEntries(Object.entries(map).map(([k, v]) => [k, headers[v]])), artikel: list.length, ausgefiltert: skipped, nurVerkaufte: onlySold,
+  console.log(JSON.stringify({ woche: weekId, spalten: Object.fromEntries(Object.entries(map).map(([k, v]) => [k, headers[v]])), artikel: list.length, ausgefiltert: skipped, nurVerkaufte: onlySold, dauerartikelAussortiert: nosOut.slice(0, 5).map(pickInfo),
     laeufer: best.map(pickInfo), penner: penShown.map(pickInfo), screen: { hottest: pickInfo(hot), radar: pickInfo(rad) } }, null, 2));
   process.exit(0);
 }
@@ -206,7 +215,7 @@ const w = { id: weekId, from: fmtD(ws), to: fmtD(ws + 5 * 864e5), store: 'Sagmei
 if (hot && rad) hist.push({ week: weekId, hot: { id: rid(hot), name: hot.brand + ' ' + hot.name }, radar: { id: rid(rad), name: rad.brand + ' ' + rad.name } });
 hist.sort((a, b) => String(b.week).localeCompare(String(a.week)));
 const weeks = (old.weeks || []).filter((x) => x.id !== weekId && !x.demo); weeks.push(w); weeks.sort((a, b) => String(b.id).localeCompare(String(a.id)));
-const adminData = { anfragenCode: old.anfragenCode || '', screen: { week: weekId, hot: hot ? rid(hot) : '', radar: rad ? rid(rad) : '' }, history: hist.slice(0, 40), weeks: weeks.slice(0, 12), requests: null };
+const adminData = { nos, anfragenCode: old.anfragenCode || '', screen: { week: weekId, hot: hot ? rid(hot) : '', radar: rad ? rid(rad) : '' }, history: hist.slice(0, 40), weeks: weeks.slice(0, 12), requests: null };
 const teamRow = (r) => ({ artNo: r.artNo, name: r.name, brand: r.brand, color: r.color, category: r.category, sold: r.sold, stock: r.stock, sizes: r.sizes || null, since: r.since || '', note: r.note || '' });
 const teamData = { anfragenCode: old.anfragenCode || '', id: weekId, from: w.from, to: w.to, demo: false, updated: w.updated, focus: w.focus, bestseller: bestShown.map(teamRow), penner: penShown.map(teamRow), screen: adminData.screen };
 const pubItem = (r, sec) => ({ id: rid(r), name: r.name, brand: r.brand || '', category: r.color || r.category || '', price: r.price ?? null, image: r.image || '',

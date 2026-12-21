@@ -1290,7 +1290,10 @@ input, textarea { font: inherit; color: inherit; }
       if (a.lastSale != null) row.lastSale = fmtD(a.lastSale);
       return row;
     });
-    var best = list.filter(function (r) { return r.sold > 0 && (r.revenue == null || r.revenue > 0); }).sort(function (a, b) { return b.sold - a.sold || (b.revenue || 0) - (a.revenue || 0); }).slice(0, 3);
+    var nos = (dsh.data && Array.isArray(dsh.data.nos)) ? dsh.data.nos.map(String) : [];
+    function nk(x) { return String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); }
+    function isNos(r) { return (r.stock != null && r.stock >= 50) || nos.some(function (n) { var k = nk(n); return k && (nk(r.artNo) === k || nk(r.brand + r.artNo).indexOf(k) > -1 || nk(r.artNo).indexOf(k) === 0); }); }
+    var best = list.filter(function (r) { return r.sold > 0 && (r.revenue == null || r.revenue > 0) && !isNos(r); }).sort(function (a, b) { return b.sold - a.sold || (b.revenue || 0) - (a.revenue || 0); }).slice(0, 3);
     best.forEach(function (r) { if (r.stock != null && r.stock <= 3) r.note = 'fast ausverkauft, nachbestellen prüfen'; });
     var bestIds = best.map(rid), cut = we - 14 * 864e5;
     var cand = list.filter(function (r) { return r.stock > 0 && bestIds.indexOf(rid(r)) < 0 && !(r._in != null && r._in > cut); });
@@ -1333,7 +1336,7 @@ input, textarea { font: inherit; color: inherit; }
     hist.sort(function (a, b) { return String(b.week).localeCompare(String(a.week)); });
     var weeks = (Array.isArray(old.weeks) ? old.weeks : []).filter(function (x) { return x.id !== w.id && !x.demo; });
     weeks.push(w); weeks.sort(function (a, b) { return String(b.id).localeCompare(String(a.id)); });
-    var adminData = { anfragenCode: old.anfragenCode || '', screen: { week: w.id, hot: hot ? rid(hot) : '', radar: rad ? rid(rad) : '' }, history: hist.slice(0, 40), weeks: weeks.slice(0, 12), requests: null };
+    var adminData = { nos: Array.isArray(old.nos) ? old.nos : [], anfragenCode: old.anfragenCode || '', screen: { week: w.id, hot: hot ? rid(hot) : '', radar: rad ? rid(rad) : '' }, history: hist.slice(0, 40), weeks: weeks.slice(0, 12), requests: null };
     function teamRow(r) { return { artNo: r.artNo, name: r.name, brand: r.brand, color: r.color, category: r.category, sold: r.sold, stock: r.stock, sizes: r.sizes || null, since: r.since || '', note: r.note || '' }; }
     var teamData = { anfragenCode: old.anfragenCode || '', id: w.id, from: w.from, to: w.to, demo: false, updated: w.updated, focus: w.focus,
       bestseller: w.bestseller.map(teamRow), penner: w.penner.map(teamRow), screen: { hot: hot ? rid(hot) : '', radar: rad ? rid(rad) : '' } };
