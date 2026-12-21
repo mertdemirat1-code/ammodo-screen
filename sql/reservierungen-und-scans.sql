@@ -117,3 +117,6 @@ revoke all on function public.reservierungen_offen(text), public.reservierung_er
   public.reservierungen_liste(text, timestamptz), public.reservierungen_aufraeumen(text), public.scans_zaehlen(text, timestamptz) from public;
 grant execute on function public.reservierungen_offen(text), public.reservierung_erledigt(text, uuid),
   public.reservierungen_liste(text, timestamptz), public.reservierungen_aufraeumen(text), public.scans_zaehlen(text, timestamptz) to anon;
+
+-- Supabase die neuen Tabellen und Funktionen sofort bekannt machen
+notify pgrst, 'reload schema';
