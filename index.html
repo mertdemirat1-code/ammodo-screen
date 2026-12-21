@@ -1139,21 +1139,21 @@ input, textarea { font: inherit; color: inherit; }
 
   // ---- Datei lesen und Spalten erkennen ----
   var FIELDS = [
-    ['art', 'Artikelnummer', ['artikelnummer', 'artnr', 'art nr', 'artikelnr', 'artikel nr', 'artikel', 'modellnr', 'modell nr', 'modell', 'sku', 'ean', 'artikelcode']],
+    ['art', 'Artikelnummer', ['art nr', 'artikelnummer', 'artnr', 'art nr', 'artikelnr', 'artikel nr', 'artikel', 'modellnr', 'modell nr', 'modell', 'sku', 'ean', 'artikelcode']],
     ['name', 'Bezeichnung', ['bezeichnung', 'artikelbezeichnung', 'beschreibung', 'artikeltext', 'kurztext', 'text', 'name']],
     ['brand', 'Marke', ['marke', 'lieferant', 'hersteller', 'brand', 'label']],
-    ['color', 'Farbe', ['farbe', 'farbbezeichnung', 'color']],
+    ['color', 'Farbe', ['lief farb nr name', 'lief farb', 'farbe', 'farbbezeichnung', 'color']],
     ['size', 'Größe', ['groesse', 'größe', 'gr', 'size']],
-    ['category', 'Warengruppe', ['warengruppe', 'wgr', 'kategorie', 'artikelgruppe', 'gruppe']],
-    ['sold', 'Verkauft (Stk)', ['verkauft', 'vk menge', 'vkmenge', 'verkaufsmenge', 'absatz', 'menge', 'anzahl', 'stk verkauft', 'verkauft stk']],
-    ['revenue', 'Umsatz', ['umsatz', 'vk umsatz', 'umsatz brutto', 'umsatz netto', 'erloes', 'erlös', 'betrag']],
-    ['stock', 'Bestand (Stk)', ['bestand', 'lagerbestand', 'istbestand', 'bestand stk', 'bestandsmenge', 'lager']],
+    ['category', 'Warengruppe', ['wgr name', 'warengruppe', 'wgr', 'kategorie', 'artikelgruppe', 'gruppe']],
+    ['sold', 'Verkauft (Stk)', ['ums me', 'verkauft', 'vk menge', 'vkmenge', 'verkaufsmenge', 'absatz', 'menge', 'anzahl', 'stk verkauft', 'verkauft stk']],
+    ['revenue', 'Umsatz', ['ums vk', 'umsatz', 'vk umsatz', 'umsatz brutto', 'umsatz netto', 'erloes', 'erlös', 'betrag']],
+    ['stock', 'Bestand (Stk)', ['end best me', 'endbestand', 'bestand', 'lagerbestand', 'istbestand', 'bestand stk', 'bestandsmenge', 'lager']],
     ['ek', 'Einkaufspreis', ['ek', 'ek preis', 'ekpreis', 'einkaufspreis', 'ek netto']],
-    ['vk', 'Verkaufspreis', ['vk', 'vk preis', 'vkpreis', 'verkaufspreis', 'preis']],
+    ['vk', 'Verkaufspreis', ['akt vk groesse', 'akt vk', 'vk', 'vk preis', 'vkpreis', 'verkaufspreis', 'preis']],
     ['date', 'Verkaufsdatum', ['datum', 'verkaufsdatum', 'belegdatum', 'buchungsdatum']],
-    ['store', 'Filiale', ['filiale', 'filialname', 'filial name', 'mandant', 'geschaeft', 'store']],
-    ['inDate', 'Wareneingang', ['wareneingang', 'eingangsdatum', 'erster eingang', 'we datum', 'lieferdatum', 'eingang']],
-    ['lastSale', 'Letzter Verkauf', ['letzter verkauf', 'letzterverkauf', 'letzter vk', 'letztes vk datum']]
+    ['store', 'Filiale', ['fil name', 'filiale', 'filialname', 'filial name', 'mandant', 'geschaeft', 'store']],
+    ['inDate', 'Wareneingang', ['datum letzter wareneingang', 'letzter wareneingang', 'wareneingang', 'eingangsdatum', 'erster eingang', 'we datum', 'lieferdatum', 'eingang']],
+    ['lastSale', 'Letzter Verkauf', ['datum ltz vk artikel', 'datum ltz vk', 'letzter verkauf', 'letzterverkauf', 'letzter vk', 'letztes vk datum']]
   ];
   function normH(s) { return String(s == null ? '' : s).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim(); }
   function toNum(v) {
@@ -1260,8 +1260,11 @@ input, textarea { font: inherit; color: inherit; }
     imp.rows.forEach(function (r) {
       if (imp.stores) { var st = String(cell(r, 'store')).trim(); if (st && !imp.storeSel[st]) return; }
       var art = String(cell(r, 'art')).trim(), name = String(cell(r, 'name')).trim(), key = art || name; if (!key) return;
+      var brandX = String(cell(r, 'brand')).trim(), catX = String(cell(r, 'category')).trim();
+      if (/gutschein|ma(ss|ß)\b|\bma(ss|ß)|änderung|aenderung|reparatur|dienstleistung|service|verpackung/i.test(catX + ' ' + name) || /^sagmeister$/i.test(brandX)) return;
+      key = brandX + '|' + key;
       var a = arts[key];
-      if (!a) { a = arts[key] = { artNo: art, name: name || art, brand: '', color: '', category: '', sold: 0, revenue: 0, stockBy: {}, sizes: {}, ek: null, vk: null, inDate: null, lastSale: null }; order.push(key); }
+      if (!a) { a = arts[key] = { artNo: art, name: name || catX.replace(/\bKA\b/, 'Kurzarm').replace(/\bLA\b/, 'Langarm') || art, brand: '', color: '', category: '', sold: 0, revenue: 0, stockBy: {}, sizes: {}, ek: null, vk: null, inDate: null, lastSale: null }; order.push(key); }
       ['brand', 'color', 'category'].forEach(function (f) { var v = String(cell(r, f)).trim(); if (v && !a[f]) a[f] = v; });
       var d = imp.map.date != null ? toDate(cell(r, 'date')) : null, inWeek = d == null || (d >= ws && d <= we), sold = toNum(cell(r, 'sold')) || 0;
       if (inWeek) { a.sold += sold; a.revenue += toNum(cell(r, 'revenue')) || 0; }
@@ -1287,13 +1290,14 @@ input, textarea { font: inherit; color: inherit; }
       if (a.lastSale != null) row.lastSale = fmtD(a.lastSale);
       return row;
     });
-    var best = list.filter(function (r) { return r.sold > 0; }).sort(function (a, b) { return b.sold - a.sold || (b.revenue || 0) - (a.revenue || 0); }).slice(0, 3);
+    var best = list.filter(function (r) { return r.sold > 0 && (r.revenue == null || r.revenue > 0); }).sort(function (a, b) { return b.sold - a.sold || (b.revenue || 0) - (a.revenue || 0); }).slice(0, 3);
     best.forEach(function (r) { if (r.stock != null && r.stock <= 3) r.note = 'fast ausverkauft, nachbestellen prüfen'; });
     var bestIds = best.map(rid), cut = we - 14 * 864e5;
     var cand = list.filter(function (r) { return r.stock > 0 && bestIds.indexOf(rid(r)) < 0 && !(r._in != null && r._in > cut); });
     var slow = cand.filter(function (r) { return r.sold <= 1; });
     if (!slow.length) slow = cand.slice().sort(function (a, b) { return (a.sellThrough || 0) - (b.sellThrough || 0); }).slice(0, 10);
-    var pen = slow.sort(function (a, b) { return (a.stockValue != null && b.stockValue != null) ? b.stockValue - a.stockValue : b.stock - a.stock; }).slice(0, 6);
+    function bound(r) { return r.stockValue != null ? r.stockValue : (r.stock || 0) * (r.price || 0); }
+    var pen = slow.filter(function (r) { return !/kids|kinder|\bb\+k\b|home/i.test(r.brand + ' ' + r.category); }).sort(function (a, b) { return bound(b) - bound(a); }).slice(0, 6);
     list.forEach(function (r) { delete r._in; });
     var focus = [], actions = [];
     best.forEach(function (r) {

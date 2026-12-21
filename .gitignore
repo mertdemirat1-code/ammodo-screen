@@ -2,3 +2,4 @@ team.json
 admin.json
 admin-secrets.json
 *.txt
+node_modules/

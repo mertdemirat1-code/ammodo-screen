@@ -20,6 +20,12 @@
       "iv": "kc1xZjnWl1jXfhut",
       "iter": 310000,
       "key": "J3QVC+nZgaib9Z09cXvzsfr4pcNLb9mdFKxDfRvyatS12ZViHP0YN3EbbYWqTtxBDRJNn0ArvzWN0qIxtQLSsiCynyxIa+CpoM0LJHlIC17U2lRaeK0LPKhLSOWxdEuFatiqnvpLr9gJGwUy0OlHLykmZoZS0UrjUKh783Q1/hdB4EdkKJurBFwEBy2/lgWqoiRW/SnCh8BQQw=="
+    },
+    "auto": {
+      "salt": "qBxqKBlJaSkZ+xWGydWleA==",
+      "iv": "yIl9OBcZum40LCft",
+      "iter": 310000,
+      "key": "2oPGw4TdU4QU1XwHDZrBh5W9KexsCPz5AKy/y06b8EkYJblDGEa5ub9Q29TVqukfVIBiZHbRqAInBQP64R8Ucf4f5VxG98OQwFsL0++B5VQGJWMyM+tg157sEbvma3PmrhKv+y7/hjBlOjcPUjANo44qQo7fGvFoXIOjpKiAhXHqIUxdHGyroUEW0fqiJY0m5edb/cwWFej0MA=="
     }
   }
 }
