@@ -2,7 +2,14 @@
 -- Einmal im Supabase SQL Editor ausführen. Enthält keine Codes.
 -- Kunden (anon) dürfen nur eintragen. Lesen und Erledigen geht nur über Funktionen mit dem Lesecode.
 
-create extension if not exists pgcrypto;
+-- Prüft den Code gegen die vorhandene Tabelle privat.einstellungen, egal wie ihre Spalten heißen.
+create or replace function public.ammodo_code_ok(code text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if code is null or length(code) < 16 then return false; end if;
+  return exists (select 1 from privat.einstellungen e, jsonb_each_text(to_jsonb(e)) kv where kv.value = code);
+end $$;
+revoke all on function public.ammodo_code_ok(text) from public, anon, authenticated;
 
 -- ---------- Reservierungen ----------
 create table if not exists public.reservierungen (
@@ -56,7 +63,7 @@ returns table (id uuid, created_at timestamptz, art text, item_id text, item_nam
 language sql security definer set search_path = public as $$
   select r.id, r.created_at, r.art, r.item_id, r.item_name, r.groesse, r.name, r.email, r.telefon, r.termin_at, r.gueltig_bis
   from public.reservierungen r
-  where exists (select 1 from privat.einstellungen e where e.lesecode = code)
+  where public.ammodo_code_ok(code)
     and r.erledigt_at is null and (r.gueltig_bis is null or r.gueltig_bis > now())
   order by coalesce(r.termin_at, r.created_at);
 $$;
@@ -64,14 +71,14 @@ $$;
 create or replace function public.reservierung_erledigt(code text, p_id uuid)
 returns void language sql security definer set search_path = public as $$
   update public.reservierungen set erledigt_at = now()
-  where id = p_id and exists (select 1 from privat.einstellungen e where e.lesecode = code);
+  where id = p_id and public.ammodo_code_ok(code);
 $$;
 
 -- Für das Wochen-Update: alle Einträge seit einem Zeitpunkt
 create or replace function public.reservierungen_liste(code text, seit timestamptz)
 returns setof public.reservierungen language sql security definer set search_path = public as $$
   select * from public.reservierungen r
-  where exists (select 1 from privat.einstellungen e where e.lesecode = code)
+  where public.ammodo_code_ok(code)
     and (r.created_at >= seit or (r.art = 'melden' and r.erledigt_at is null and r.gueltig_bis > now()))
   order by r.created_at;
 $$;
@@ -82,7 +89,7 @@ create or replace function public.reservierungen_aufraeumen(code text)
 returns integer language plpgsql security definer set search_path = public as $$
 declare n integer;
 begin
-  if not exists (select 1 from privat.einstellungen e where e.lesecode = code) then return 0; end if;
+  if not public.ammodo_code_ok(code) then return 0; end if;
   delete from public.reservierungen
    where not newsletter and ((art <> 'melden' and created_at < now() - interval '30 days')
                           or (art = 'melden' and created_at < now() - interval '90 days'));
@@ -109,7 +116,7 @@ create or replace function public.scans_zaehlen(code text, seit timestamptz)
 returns table (item_id text, anzahl bigint)
 language sql security definer set search_path = public as $$
   select s.item_id, count(*) from public.scans s
-  where exists (select 1 from privat.einstellungen e where e.lesecode = code) and s.created_at >= seit
+  where public.ammodo_code_ok(code) and s.created_at >= seit
   group by s.item_id order by 2 desc;
 $$;
 
