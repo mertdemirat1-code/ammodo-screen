@@ -359,7 +359,6 @@ input, textarea { font: inherit; color: inherit; }
       <button type="button" class="btn btn--solid" id="btnPresent">Präsentation starten</button>
       <button type="button" class="btn" id="btnFull">Vollbild</button>
       <button type="button" class="btn" id="btnTeam">Team-Bereich</button>
-      <button type="button" class="btn" id="btnDash">Analytics</button>
     </div>
     <p>Die Präsentation blendet alle Bedienelemente aus und wechselt von selbst. Beenden: dreimal schnell oben rechts tippen oder Esc. Die Adresse mit <span class="num">#praesentation</span> am Ende startet direkt so.</p>
     <label class="field"><span>Wechselzeit: <span class="num" id="ivVal"></span> Sekunden</span><input type="range" id="iv" min="8" max="60" step="2"></label>
@@ -1092,7 +1091,6 @@ input, textarea { font: inherit; color: inherit; }
   }
   function signOut() { liveStop(); store.set('adminkey', null); adm.code = ''; imp = null; $('#impOut').innerHTML = ''; store.set('teamkey', null); team.key = null; team.data = null; dsh.data = null; $('#lgPw').value = ''; $('#dPw').value = ''; lgMsg(''); dMsg(''); }
   function bindDash() {
-    $('#btnDash').addEventListener('click', openDash);
     $('#dashBack').addEventListener('click', function () { closeDash(); setView('home'); });
     $('#dashOut').addEventListener('click', function () { signOut(); dShowLogin(); });
     $('#wkSel').addEventListener('change', function (e) { dsh.sel = e.target.value; renderDash(); });
@@ -1109,7 +1107,7 @@ input, textarea { font: inherit; color: inherit; }
         .catch(function (err) { dMsg(err && err.message === 'bad' ? 'Name oder Passwort stimmt nicht.' : 'Anmelden ging gerade nicht. Bitte nochmal versuchen.', true); })
         .then(function () { $('#dGo').disabled = false; });
     });
-    window.addEventListener('hashchange', function () { if (location.hash === '#dashboard') { if (!dsh.open) openDash(); } else if (dsh.open) closeDash(); });
+    window.addEventListener('hashchange', function () { if (location.hash === '#dashboard') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} } else if (dsh.open) closeDash(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && dsh.open) closeDash(); });
   }
 
@@ -1447,7 +1445,7 @@ input, textarea { font: inherit; color: inherit; }
     refreshReqUI();
     if (location.hash === '#praesentation') setMode('presentation', true); else setView('home');
     if (location.hash === '#team') openTeam();
-    if (location.hash === '#dashboard') openDash();
+    if (location.hash === '#dashboard') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
     load(); setInterval(function () { load(); sbFlush(); }, 600000); sbFlush();
     var boot = $('#boot');
     setTimeout(function () { boot.setAttribute('data-settle', 'true'); }, 60);
