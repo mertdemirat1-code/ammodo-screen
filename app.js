@@ -194,7 +194,7 @@
      Letzter Termin 30 Minuten vor Ladenschluss. Minuten seit Mitternacht: [auf, letzter Termin]. */
   var SHOP = { tel: '+43 5574 43 190', privacy: 'https://sagmeister.at/dsgvo', hours: { 1: [570, 1050], 2: [570, 1050], 3: [570, 1050], 4: [570, 1050], 5: [570, 1050], 6: [570, 990] },
     // Heiligabend und Silvester schließen die Geschäfte früher
-    special: { '12-24': [570, 750], '12-31': [570, 870] } };
+    special: { '12-24': [570, 750], '12-31': [570, 750] } };
   function two(n) { return ('0' + n).slice(-2); }
   function dayKey(d) { return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
   function easter(y) { // Gaußsche Osterformel (gregorianisch)
