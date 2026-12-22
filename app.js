@@ -832,6 +832,18 @@
     }
     return '';
   }
+  // Spruch beim QR-Code. Außerhalb der Öffnungszeiten (SHOP) steht bei beiden Teilen der Ladenschluss-Spruch.
+  var QR_TXT = {
+    hot: 'Eigentlich wolltest du<br>nur vorbeigehen.',
+    radar: 'Das trägt in Vorarlberg<br>noch fast keiner.',
+    zu: 'Du stehst vor einem geschlossenen Geschäft.<br>Muss gut sein, das Teil.'
+  };
+  function isOpen(d) {
+    var h = !isHoliday(d) && SHOP.hours[d.getDay()] && (SHOP.special[two(d.getMonth() + 1) + '-' + two(d.getDate())] || SHOP.hours[d.getDay()]);
+    var m = d.getHours() * 60 + d.getMinutes();
+    return !!h && m >= h[0] && m < h[1] + 30; // Ladenschluss = letzter Termin + 30 Minuten
+  }
+  function qrSpruch(sec) { return QR_TXT[isOpen(new Date()) ? sec : 'zu']; }
   function winSlide(sec, it) {
     var hot = sec === 'hot', hook = hookOf(it);
     return '<div class="w-slide w-slide--' + sec + '" data-sec="' + sec + '">' +
@@ -843,7 +855,7 @@
         (hook ? '<p class="w-hook">' + esc(hook) + '</p>' : '') +
         '<p class="w-line">' + esc(itemLine(it)) + (it.price != null ? ' <span class="w-price">' + euro.format(it.price) + '</span>' : '') + '</p>' +
       '</div><div class="w-foot">' +
-        '<div class="w-qr"><div class="w-qr-code">' + qrSvg(itemLink(it)) + '</div><span class="w-qr-txt">Mehr entdecken</span></div>' +
+        '<div class="w-qr"><div class="w-qr-code">' + qrSvg(itemLink(it)) + '</div><span class="w-qr-txt"><span>' + qrSpruch(sec) + '</span></span></div>' +
       '</div></div><div class="w-bar"></div></div>';
   }
   function winRender() {
@@ -863,6 +875,7 @@
     var sl = $('#win').querySelectorAll('.w-slide');
     sl.forEach(function (x) { x.setAttribute('data-on', 'false'); });
     if (!sl.length) return;
+    sl[win.i].querySelector('.w-qr-txt span').innerHTML = qrSpruch(sl[win.i].getAttribute('data-sec'));
     void sl[0].offsetWidth;
     sl[win.i].setAttribute('data-on', 'true');
   }

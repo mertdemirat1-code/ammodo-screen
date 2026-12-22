@@ -326,7 +326,9 @@ em { font-family: var(--akzent); font-style: italic; font-weight: 400; letter-sp
 .w-qr { flex: none; display: grid; justify-items: center; gap: 1vh; }
 .w-qr-code { width: 17vh; height: 17vh; background: var(--weiss); border-radius: 1.6vh; padding: 1.7vh; flex: none; }
 .w-qr-code svg { display: block; width: 100%; height: 100%; }
-.w-qr-txt { font-size: 1.1vw; line-height: 1.2; }
+/* Zweizeilig, rechtsbündig zum Code. Zählt im Layout als eine Zeile, damit sich sonst nichts verschiebt */
+.w-qr-txt { position: relative; justify-self: stretch; height: 1.2em; font-size: 1.1vw; line-height: 1.2; }
+.w-qr-txt span { position: absolute; top: 0; right: 0; white-space: nowrap; text-align: right; }
 .w-bar { position: absolute; left: 0; bottom: 0; height: .6vh; background: currentColor; opacity: .5; width: 0; }
 .w-slide[data-on="true"] .w-bar { width: 100%; transition: width var(--wdur, 15s) linear; }
 .w-empty { position: absolute; inset: 0; display: grid; place-items: center; font-size: 3vw; }
