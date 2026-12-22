@@ -202,18 +202,19 @@
     karte.classList.remove('tief');
     freiesTeil(url).then(function (f) {
       if (!f || !gilt()) return;
-      var s = new Image(), t = new Image(); s.className = 'schatten'; t.className = 'teil'; s.alt = ''; t.alt = '';
-      t.onload = function () { if (!gilt()) return; halter.querySelectorAll('.schatten, .teil').forEach(function (e) { e.remove(); }); halter.appendChild(s); halter.appendChild(t); karte.classList.add('tief'); };
+      var s = new Image(), t = new Image(); s.className = 'schatten neu'; t.className = 'teil neu'; s.alt = ''; t.alt = '';
+      t.onload = function () { if (!gilt()) return; halter.querySelectorAll('.schatten, .teil').forEach(function (e) { e.remove(); }); halter.appendChild(s); halter.appendChild(t); karte.classList.add('tief');
+        void t.offsetWidth; s.classList.remove('neu'); t.classList.remove('neu'); }; // erst der Anfang, dann beginnt die Bewegung
       s.src = f.schatten; t.src = f.teil;
     });
   }
   /* Tablet: die Karte neigt sich zum Finger. Nur Drehung und Verschiebung, das schafft auch ein älteres Tablet. */
   function bindKippen() {
     var aktiv = null, sx = 0, sy = 0, weit = false;
-    function los() { if (aktiv) { aktiv.classList.remove('kippt'); ['--kx', '--ky', '--hub'].forEach(function (v) { aktiv.style.removeProperty(v); }); } aktiv = null; }
+    function los() { if (aktiv) { aktiv.classList.remove('kippt'); ['--kx', '--ky', '--lx', '--ly'].forEach(function (v) { aktiv.style.removeProperty(v); }); } aktiv = null; }
     function kipp(e) {
       var b = aktiv.parentNode.getBoundingClientRect(), x = Math.max(-1, Math.min(1, (e.clientX - b.left) / b.width * 2 - 1)), y = Math.max(-1, Math.min(1, (e.clientY - b.top) / b.height * 2 - 1));
-      aktiv.style.setProperty('--ky', (x * 9).toFixed(2) + 'deg'); aktiv.style.setProperty('--kx', (-y * 7).toFixed(2) + 'deg'); aktiv.style.setProperty('--hub', '1');
+      aktiv.style.setProperty('--ky', (x * 2.4).toFixed(2) + 'deg'); aktiv.style.setProperty('--kx', (-y * 2).toFixed(2) + 'deg'); aktiv.style.setProperty('--lx', x.toFixed(2)); aktiv.style.setProperty('--ly', y.toFixed(2));
     }
     document.addEventListener('pointerdown', function (e) {
       weit = false; los(); if (state.mode !== 'interactive' || state.remote) return;

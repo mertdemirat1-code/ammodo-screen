@@ -358,25 +358,21 @@ em { font-family: var(--akzent); font-style: italic; font-weight: 400; letter-sp
 .tief .art { transform-style: preserve-3d; }
 .tief .photo, .tief > img[data-foto] { visibility: hidden; }
 
-/* Tablet: Karte neigt sich zum Finger */
-.gate-art.kipp, .stage-card.kipp { overflow: visible; touch-action: none; transform: perspective(1100px) rotateX(var(--kx, 0deg)) rotateY(var(--ky, 0deg)); transition: transform .7s var(--ease), box-shadow .5s var(--ease); }
-.kipp .teil { transform: translateZ(calc(26px + var(--hub, 0) * 40px)); transition: transform .7s var(--ease); }
-.kipp .schatten { opacity: .42; transform: translate3d(calc(8px + var(--hub, 0) * 8px), calc(14px + var(--hub, 0) * 14px), 1px); transition: transform .7s var(--ease); }
-.kipp .gem { transform: translateZ(30px); }
-.kipp.kippt { transition-duration: .12s, .3s; box-shadow: 0 18px 44px rgba(7, 24, 30, .3); }
-.kipp.kippt .teil, .kipp.kippt .schatten { transition-duration: .3s; }
+/* Tablet: die Karte gibt unter dem Finger kaum merklich nach, der Schatten wandert wie bei echtem Licht */
+.gate-art.kipp, .stage-card.kipp { overflow: visible; touch-action: none; transform: perspective(1600px) rotateX(var(--kx, 0deg)) rotateY(var(--ky, 0deg)); transition: transform 1.2s var(--weich); }
+.kipp { outline: 1px solid transparent; --weich: cubic-bezier(.25, .8, .3, 1); }
+.kipp .teil { transform: translateZ(16px); }
+.kipp .schatten { opacity: .3; transform: translate3d(calc(5px - var(--lx, 0) * 7px), calc(12px - var(--ly, 0) * 5px), 1px); transition: transform 1.2s var(--weich); }
+.kipp.kippt, .kipp.kippt .schatten { transition-duration: .6s; }
 
-/* Schaufenster: Karte schwenkt langsam, das Teil schwebt davor */
+/* Schaufenster: die Karte steht still. Solange ein Teil zu sehen ist, kommt es ganz langsam ein Stück näher
+   und sein Schatten löst sich von der Karte. Eine einzige Bewegung, kein Hin und Her. */
 .w-slide { visibility: hidden; transition: opacity 1.4s var(--ease), visibility 0s 1.4s; }
 .w-slide[data-on="true"] { visibility: visible; transition: opacity 1.4s var(--ease), visibility 0s; }
-.w-art { perspective: 170vh; }
-.w-frame.tief { overflow: visible; box-shadow: 0 3vh 7vh rgba(7, 24, 30, .32); animation: w-schwenk 9s ease-in-out infinite alternate; }
-.w-frame.tief .teil, .w-frame.tief .schatten { inset: 0; width: 100%; height: 100%; transition: none; }
-.w-frame.tief .teil, .w-slide[data-on="true"] .w-frame.tief .teil { animation: w-schweb 5s ease-in-out infinite alternate; }
-.w-frame.tief .schatten, .w-slide[data-on="true"] .w-frame.tief .schatten { animation: w-schatten 5s ease-in-out infinite alternate; }
-.w-frame.tief .gem { transform: translateZ(6vh); }
-@keyframes w-schwenk { from { transform: rotateX(2deg) rotateY(-8deg); } to { transform: rotateX(-2deg) rotateY(8deg); } }
-@keyframes w-schweb { from { transform: translate3d(0, .8vh, 9vh); } to { transform: translate3d(0, -1.2vh, 14vh); } }
-@keyframes w-schatten { from { opacity: .5; transform: translate3d(1.2vh, 2.6vh, .1vh); } to { opacity: .34; transform: translate3d(2vh, 4.4vh, .1vh) scale(1.03); } }
+.w-slide .w-frame.tief .teil, .w-slide .w-frame.tief .schatten { inset: 0; width: 100%; height: 100%; will-change: transform, opacity; transition: transform 0s 1.5s, opacity 0s 1.5s; }
+.w-slide .w-frame.tief .teil { transform: scale(1); }
+.w-slide .w-frame.tief .schatten { opacity: .42; transform: translate(.3vh, 1vh); }
+.w-slide[data-on="true"] .w-frame.tief .teil:not(.neu) { transform: scale(1.04); transition: transform calc(var(--wdur, 15s) + 1.5s) cubic-bezier(.35, 0, .5, 1); }
+.w-slide[data-on="true"] .w-frame.tief .schatten:not(.neu) { opacity: .3; transform: translate(1.5vh, 3.6vh) scale(1.045); transition: transform calc(var(--wdur, 15s) + 1.5s) cubic-bezier(.35, 0, .5, 1), opacity calc(var(--wdur, 15s) + 1.5s) linear; }
 
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; } }
