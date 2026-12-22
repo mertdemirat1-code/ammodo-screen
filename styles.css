@@ -313,22 +313,21 @@ em { font-family: var(--akzent); font-style: italic; font-weight: 400; letter-sp
 .w-frame img { position: absolute; inset: 2.5vh; width: calc(100% - 5vh); height: calc(100% - 5vh); object-fit: contain; transition: transform 16s linear; }
 .w-slide[data-on="true"] .w-frame img { transform: scale(1.04); }
 .w-frame .gem { position: absolute; top: 3vh; right: 3vh; font-size: 1.5vw; }
-.w-text { display: flex; flex-direction: column; justify-content: space-between; padding: 6vh 4.5vw 6vh 2.5vw; min-width: 0; }
+.w-text { display: flex; flex-direction: column; justify-content: space-between; padding: 6vh 4.5vw 11vh 2.5vw; min-width: 0; }
 .w-top { display: flex; justify-content: flex-end; }
 .w-top .mark { font-size: .95vw; opacity: .75; }
 .w-kick { font-size: 5.6vw; white-space: nowrap; letter-spacing: -.045em; line-height: 1; margin: 0; }
 .w-sub { margin: 2vh 0 0; font-size: 1.7vw; line-height: 1.4; }
-.w-hook { margin: 7vh 0 0; font-size: 2.3vw; line-height: 1.35; letter-spacing: -.015em; max-width: 17em; text-wrap: balance; }
-.w-foot { display: flex; justify-content: flex-end; }
+.w-hook { margin: 7vh 0 0; font-size: 2vw; font-weight: 350; line-height: 1.35; letter-spacing: -.015em; max-width: 17em; text-wrap: balance; }
+.w-foot { display: flex; }
 .w-line { margin: 2.4vh 0 0; font-size: 1.4vw; line-height: 1.45; text-wrap: balance; }
 .w-price { white-space: nowrap; }
 .w-price::before { content: '· '; }
-.w-qr { flex: none; display: grid; justify-items: center; gap: 1vh; }
+/* Code und Spruch stehen auf der linken Linie der Überschrift, der Spruch rechts neben dem Code */
+.w-qr { display: flex; align-items: flex-end; gap: 1.4vw; min-width: 0; }
 .w-qr-code { width: 17vh; height: 17vh; background: var(--weiss); border-radius: 1.6vh; padding: 1.7vh; flex: none; }
 .w-qr-code svg { display: block; width: 100%; height: 100%; }
-/* Zweizeilig, rechtsbündig zum Code. Zählt im Layout als eine Zeile, damit sich sonst nichts verschiebt */
-.w-qr-txt { position: relative; justify-self: stretch; height: 1.2em; font-size: 1.1vw; line-height: 1.2; }
-.w-qr-txt span { position: absolute; top: 0; right: 0; white-space: nowrap; text-align: right; }
+.w-qr-txt { font-size: 1.1vw; line-height: 1.35; }
 .w-bar { position: absolute; left: 0; bottom: 0; height: .6vh; background: currentColor; opacity: .5; width: 0; }
 .w-slide[data-on="true"] .w-bar { width: 100%; transition: width var(--wdur, 15s) linear; }
 .w-empty { position: absolute; inset: 0; display: grid; place-items: center; font-size: 3vw; }
