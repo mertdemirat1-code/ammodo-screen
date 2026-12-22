@@ -16,8 +16,8 @@ const hasWord = (text, w) => (' ' + norm(text) + ' ').includes(' ' + norm(w) + '
 
 const GRUPPEN = {
   hemd: /hemd(?!jacke)|shirt formal/, krawatte: /krawatte/, fliege: /fliege|schleife/, tuch: /einsteck|stecktuch|pochette/,
-  anzug: /anzug|baukasten/, anzugteil: /sakko|hose|weste|gilet/, sneaker: /sneaker/, schuh: /^(?!.*(sneaker|stiefel|boot|loafer|slipper)).*(schuh|oxford|derby|monk)/,
-  guertel: /guertel/, hose: /hose|jeans|denim|chino/, tshirt: /t shirt|tshirt|shirt|kurzarm|langarm/, knopf: /manschette/, socke: /sock|strumpf/,
+  anzug: /anzug|baukasten/, anzugteil: /sakko|weste|gilet/, sneaker: /sneaker/, schuh: /^(?!.*(sneaker|stiefel|boot|loafer|slipper)).*(schuh|oxford|derby|monk)/,
+  guertel: /guertel/, tshirt: /t shirt|tshirt|shirt|kurzarm|langarm/, knopf: /manschette/, socke: /sock|strumpf/,
 };
 // Reihenfolge zählt: genauere Namen zuerst.
 const FARBEN = [
@@ -35,8 +35,11 @@ function farbePasst(text, farben) {
   return (UNGENAU[f] || []).some((x) => farben.includes(x)) ? 'unklar' : 'nein';
 }
 
+// Hosen sind nie Dauerartikel (Entscheidung Mert, 22.12.2026), auch nicht bei viel Bestand.
+export const istHose = (r) => { const t = norm([r.category, r.name].join(' ')); return /\b(\w*(?<!unter)(?<!bade)hosen?|jeans|chinos?)\b/.test(t) && !/hemd|jacke|shirt|anzug(?!hose| ?shose)/.test(t); };
+
 export function dauerartikel(r, liste) {
-  if (!liste) return 'nein';
+  if (!liste || istHose(r)) return 'nein';
   if ((liste.ausnahmen || []).some((a) => norm(a) === norm(r.artNo))) return 'nein';
   let best = 'nein';
   for (const g of liste.regeln || []) {

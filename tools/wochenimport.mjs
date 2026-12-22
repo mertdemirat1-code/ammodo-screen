@@ -18,7 +18,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { webcrypto as c } from 'node:crypto';
-import { dauerartikel, pruefeListe } from './dauerartikel.mjs';
+import { dauerartikel, istHose, pruefeListe } from './dauerartikel.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -217,7 +217,7 @@ list.forEach((r) => { const n = exOf(r).farbnr, c = n && r._cols.find((x) => Str
 
 const warnungen = [];
 // Never-out-of-Stock: Dauerartikel nie auf den Screen. Artikelnummern liegen verschlüsselt in old.nos,
-// die Liste des Geschäfts (Marke, Modell, Farbe) in nos.enc.json, siehe tools/dauerartikel.mjs. Dazu gilt: ab 50 Stück Bestand wie ein Dauerartikel behandeln.
+// die Liste des Geschäfts (Marke, Modell, Farbe) in nos.enc.json, siehe tools/dauerartikel.mjs. Dazu gilt: ab 50 Stück Bestand wie ein Dauerartikel behandeln. Hosen sind immer ausgenommen.
 const nos = Array.isArray(old.nos) ? old.nos.map(String) : [];
 argv.forEach((a, i) => { if (argv[i - 1] === '--nos') a.split(',').map((x) => x.trim()).filter(Boolean).forEach((x) => { if (!nos.includes(x)) nos.push(x); }); });
 const nk = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -226,7 +226,7 @@ try { nosListe = pruefeListe(await decryptBlob(JSON.parse(fs.readFileSync(path.j
 catch (e) { warnungen.push('Die Liste der Dauerartikel konnte nicht gelesen werden (' + e.message + '). Bitte prüfen, ob ein Dauerartikel auf dem Screen steht.'); }
 // Der gespeicherte Farbname hilft, wenn im Export nur eine Farbnummer steht.
 const nosStatus = (r) => dauerartikel({ ...r, color: [r.color, exOf(r).farbe].filter(Boolean).join(' ') }, nosListe);
-const isNos = (r) => nosStatus(r) === 'ja' || (r.stock != null && r.stock >= 50) || nos.some((n) => { const k = nk(n); return k && (nk(r.artNo) === k || nk(r.brand + r.artNo).includes(k) || nk(r.artNo).startsWith(k)); });
+const isNos = (r) => !istHose(r) && (nosStatus(r) === 'ja' || (r.stock != null && r.stock >= 50) || nos.some((n) => { const k = nk(n); return k && (nk(r.artNo) === k || nk(r.brand + r.artNo).includes(k) || nk(r.artNo).startsWith(k)); }));
 const nosUnklar = (r) => !isNos(r) && nosStatus(r) === 'unklar';
 const hist = (old.history || []).filter((h) => h && h.week !== weekId);
 const lastShown = (id) => Math.min(...hist.filter((h) => [h.hot, h.radar].some((x) => x && String(x.id) === id)).map((h) => wkDiff(weekId, h.week)).filter((d) => d > 0), Infinity);
