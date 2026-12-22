@@ -28,9 +28,9 @@ Zeigt jede Woche einen Läufer („The Hottest“) und ein Hidden Gem („Under 
 3. `node tools/version.mjs` (neue Versionsnummer, sonst bleiben die Geräte auf der alten Seite)
 4. Auf 1280×800 (Tablet), 1600×900 (Schaufenster) und 390×844 (Handy) ansehen, dann pushen
 
-Produktfotos: Einfarbige Hintergründe rechnet `app.js` (`fotoWeiss`) im Browser weiß. Das geht nur, wenn der Bildserver es erlaubt (Header `access-control-allow-origin`), sonst bleibt das Foto, wie es ist. Leerer Rand um das Teil wird dabei abgeschnitten (`zuschneiden`).
+Produktfotos: Einfarbige Hintergründe rechnet `app.js` (`fotoWeiss`) im Browser weiß. Das geht nur, wenn der Bildserver es erlaubt (Header `access-control-allow-origin`), sonst bleibt das Foto, wie es ist.
 
-Kurze Beschreibung im Schaufenster und in der Produktansicht: die erste Stelle im Text mit höchstens 80 Zeichen (`hookOf`).
+Kurze Beschreibung im Schaufenster: die erste Stelle im Text mit höchstens 80 Zeichen (`hookOf`).
 
 Öffnungszeiten, Feiertage, Telefonnummer und Datenschutz-Link stehen in `app.js` bei `SHOP`.
 
