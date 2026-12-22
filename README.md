@@ -18,7 +18,7 @@ Zeigt jede Woche einen Läufer („The Hottest“) und ein Hidden Gem („Under 
 - `version.json`: aktuelle Version. Tablets und Schaufenster prüfen sie alle 10 Minuten und laden sich neu, wenn niemand davor steht.
 - `sortiment.json`: Ersatz, falls ein Gerät beim allerersten Start die Datenbank nicht erreicht
 - `team-keys.json`, `team.enc.json`, `admin.enc.json`: verschlüsselte Logins und Ersatzdaten
-- `nos.enc.json`: verschlüsselte Liste der Dauerartikel (Never out of Stock), sie kommen nie auf den Screen
+- `nos.enc.json`: verschlüsselte Liste der Dauerartikel (Never out of Stock), sie kommen nie auf den Screen (Socken und Accessoires sind generell nie Bestseller, Hosen nie Dauerartikel)
 - `sql/`: Einrichtung der Datenbank (wird im Supabase SQL Editor ausgeführt)
 - `tools/`: Wochenimport, Verschlüsselung, Versionsnummer
 

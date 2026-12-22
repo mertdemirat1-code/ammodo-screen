@@ -38,6 +38,12 @@ function farbePasst(text, farben) {
 // Hosen sind nie Dauerartikel (Entscheidung Mert, 22.12.2026), auch nicht bei viel Bestand.
 export const istHose = (r) => { const t = norm([r.category, r.name].join(' ')); return /\b(\w*(?<!unter)(?<!bade)hosen?|jeans|chinos?)\b/.test(t) && !/hemd|jacke|shirt|anzug(?!hose| ?shose)/.test(t); };
 
+// Socken und Accessoires sind nie Bestseller (Entscheidung Mert, 22.12.2026), auch wenn sie nicht auf der Liste stehen.
+// Beim Namen zählt nur der Anfang: "Mantel mit Gürtel" ist kein Gürtel.
+const ACC = 'accessoires?|acc|\\w*socken?|\\w*struempfe?|\\w*krawatten?|fliegen?|schleifen?|\\w*tuch|\\w*tuecher|\\w*schals?|\\w*guertel|\\w*handschuhe?|\\w*muetzen?|kappen?|caps?|huete?|hut|manschettenknoe?pfe?|hosentraeger|\\w*taschen?|geldboersen?|schmuck';
+const accWort = new RegExp('\\b(' + ACC + ')\\b'), accAnfang = new RegExp('^(' + ACC + ')\\b');
+export const istAccessoire = (r) => accWort.test(norm(r.category)) || accAnfang.test(norm(r.name));
+
 export function dauerartikel(r, liste) {
   if (!liste || istHose(r)) return 'nein';
   if ((liste.ausnahmen || []).some((a) => norm(a) === norm(r.artNo))) return 'nein';

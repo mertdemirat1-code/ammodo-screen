@@ -18,7 +18,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { webcrypto as c } from 'node:crypto';
-import { dauerartikel, istHose, pruefeListe } from './dauerartikel.mjs';
+import { dauerartikel, istAccessoire, istHose, pruefeListe } from './dauerartikel.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -234,9 +234,9 @@ const paused = (r) => lastShown(rid(r)) <= 6;
 // Sind alle Kandidaten in der 6-Wochen-Pause, kommt der, der am längsten nicht dran war. Sonst bliebe der Screen stehen.
 const pick = (l) => l.find((r) => !paused(r)) || l.slice().sort((a, b) => lastShown(rid(b)) - lastShown(rid(a)))[0] || null;
 
-// Läufer: echte Verkäufe mit Umsatz (keine Gratis-Abgaben), ohne Dauerartikel
+// Läufer: echte Verkäufe mit Umsatz (keine Gratis-Abgaben), ohne Dauerartikel, Socken und Accessoires
 const bestAll = list.filter((r) => r.sold > 0 && r._rev > 0).sort((a, b) => b.sold - a.sold || (b.revenue || 0) - (a.revenue || 0));
-const nosOut = bestAll.filter(isNos), bestF = bestAll.filter((r) => !isNos(r));
+const nosOut = bestAll.filter(isNos), bestF = bestAll.filter((r) => !isNos(r) && !istAccessoire(r));
 const best = bestF.slice(0, 3);
 // Ausverkaufte Serien nie als Hottest: der Kunde soll das Teil anprobieren können.
 const inStock = (r) => map.stock == null || r.stock == null || (r.stock > 0 && (!r.sizes || r.sizes.available.length > 0));
