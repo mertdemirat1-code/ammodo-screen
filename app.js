@@ -89,7 +89,8 @@
     for (i = 1; i < h - 1; i++) rand.push(i * w, i * w + w - 1);
     // Farbe des Hintergrunds: Mittelwert am Rand. Nur weiter, wenn der Rand hell und einfarbig ist.
     var bg = [0, 1, 2].map(function (ch) { return rand.map(function (p) { return d[p * 4 + ch]; }).sort(function (a, b) { return a - b; })[rand.length >> 1]; });
-    if (Math.min.apply(null, bg) >= 253 || Math.min.apply(null, bg) < 150) return null;
+    if (Math.min.apply(null, bg) >= 253) return zuschneiden(c, function (p) { return Math.min(d[p * 4], d[p * 4 + 1], d[p * 4 + 2]) < 240; });
+    if (Math.min.apply(null, bg) < 150) return null;
     var nah = rand.filter(function (p) { return Math.abs(d[p * 4] - bg[0]) < 16 && Math.abs(d[p * 4 + 1] - bg[1]) < 16 && Math.abs(d[p * 4 + 2] - bg[2]) < 16; });
     if (nah.length < rand.length * .8) return null;
     // Vom Rand nach innen: Hintergrund und weicher Schatten haben denselben Farbton und ändern sich langsam, die Kante des Teils springt.
@@ -116,13 +117,16 @@
       for (k = 0; k < 3; k++) { var v = d[i * 4 + k] * (1 + t * (255 / bg[k] - 1)); d[i * 4 + k] = v + (255 - v) * f; }
     }
     x.putImageData(pic, 0, 0);
-    // Leeren Rand abschneiden, damit das Teil so groß und mittig steht wie die anderen
-    var zl = new Uint32Array(h), sp = new Uint32Array(w);
-    for (i = 0; i < n; i++) if (!maske[i] || hell[i] < .85) { zl[(i / w) | 0]++; sp[i % w]++; }
+    return zuschneiden(c, function (p) { return !maske[p] || hell[p] < .85; });
+  }
+  // Leeren Rand abschneiden, damit alle Teile gleich groß und mittig stehen. teil(p) sagt, ob ein Bildpunkt zum Teil gehört.
+  function zuschneiden(c, teil) {
+    var w = c.width, h = c.height, n = w * h, zl = new Uint32Array(h), sp = new Uint32Array(w);
+    for (var i = 0; i < n; i++) if (teil(i)) { zl[(i / w) | 0]++; sp[i % w]++; }
     function voll(z) { return z > 3; }
     var o = zl.findIndex(voll), u = h - 1 - zl.slice().reverse().findIndex(voll), l = sp.findIndex(voll), re = w - 1 - sp.slice().reverse().findIndex(voll);
     if (o < 0 || l < 0 || u - o < h * .2 || re - l < w * .2) return c;
-    var rd = Math.round(Math.max(u - o, re - l) * .08); o = Math.max(0, o - rd); l = Math.max(0, l - rd); u = Math.min(h, u + rd); re = Math.min(w, re + rd);
+    var rd = Math.round(Math.max(u - o, re - l) * .05); o = Math.max(0, o - rd); l = Math.max(0, l - rd); u = Math.min(h, u + rd); re = Math.min(w, re + rd);
     var c2 = document.createElement('canvas'); c2.width = re - l; c2.height = u - o; c2.getContext('2d').drawImage(c, -l, -o); return c2;
   }
   function paintArt(el, item, animate) {
@@ -318,7 +322,7 @@
     $('#bPrice').textContent = it.price != null ? euro.format(it.price) : '—';
     $('#bName').textContent = it.name;
     $('#bCat').textContent = it.category || '';
-    $('#lead').textContent = it.lead || '';
+    $('#lead').textContent = it.lead || hookOf(it);
     var sig = signalHTML(sec, it); $('#bSigLabel').textContent = sig.label; $('#bSignal').innerHTML = sig.html;
     var rq = recentReq(it.id, sizeOf(it)) && (!needsSize(it) || !!sizeOf(it));
     $('#toReq').setAttribute('aria-pressed', String(rq));
