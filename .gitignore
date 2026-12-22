@@ -8,3 +8,4 @@ admin-secrets.json
 *.csv
 extras*.json
 node_modules
+dauerartikel.json

@@ -18,6 +18,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { webcrypto as c } from 'node:crypto';
+import { dauerartikel, pruefeListe } from './dauerartikel.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -214,18 +215,24 @@ const { list, skipped, fullStock } = compute(exp, ws, we), onlySold = !fullStock
 // Legt das gespeicherte Bild eine bestimmte Farbe fest (extras.farbnr), gelten deren Größen.
 list.forEach((r) => { const n = exOf(r).farbnr, c = n && r._cols.find((x) => String(x.farbe) === String(n)); if (c) setColour(r, c); });
 
-// Never-out-of-Stock: Dauerartikel nie auf den Screen. Liste liegt verschlüsselt in old.nos,
-// dazu gilt: ab 50 Stück Bestand wie ein Dauerartikel behandeln.
+const warnungen = [];
+// Never-out-of-Stock: Dauerartikel nie auf den Screen. Artikelnummern liegen verschlüsselt in old.nos,
+// die Liste des Geschäfts (Marke, Modell, Farbe) in nos.enc.json, siehe tools/dauerartikel.mjs. Dazu gilt: ab 50 Stück Bestand wie ein Dauerartikel behandeln.
 const nos = Array.isArray(old.nos) ? old.nos.map(String) : [];
 argv.forEach((a, i) => { if (argv[i - 1] === '--nos') a.split(',').map((x) => x.trim()).filter(Boolean).forEach((x) => { if (!nos.includes(x)) nos.push(x); }); });
 const nk = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-const isNos = (r) => (r.stock != null && r.stock >= 50) || nos.some((n) => { const k = nk(n); return k && (nk(r.artNo) === k || nk(r.brand + r.artNo).includes(k) || nk(r.artNo).startsWith(k)); });
+let nosListe = null;
+try { nosListe = pruefeListe(await decryptBlob(JSON.parse(fs.readFileSync(path.join(ROOT, 'nos.enc.json'), 'utf8')), priv)); }
+catch (e) { warnungen.push('Die Liste der Dauerartikel konnte nicht gelesen werden (' + e.message + '). Bitte prüfen, ob ein Dauerartikel auf dem Screen steht.'); }
+// Der gespeicherte Farbname hilft, wenn im Export nur eine Farbnummer steht.
+const nosStatus = (r) => dauerartikel({ ...r, color: [r.color, exOf(r).farbe].filter(Boolean).join(' ') }, nosListe);
+const isNos = (r) => nosStatus(r) === 'ja' || (r.stock != null && r.stock >= 50) || nos.some((n) => { const k = nk(n); return k && (nk(r.artNo) === k || nk(r.brand + r.artNo).includes(k) || nk(r.artNo).startsWith(k)); });
+const nosUnklar = (r) => !isNos(r) && nosStatus(r) === 'unklar';
 const hist = (old.history || []).filter((h) => h && h.week !== weekId);
 const lastShown = (id) => Math.min(...hist.filter((h) => [h.hot, h.radar].some((x) => x && String(x.id) === id)).map((h) => wkDiff(weekId, h.week)).filter((d) => d > 0), Infinity);
 const paused = (r) => lastShown(rid(r)) <= 6;
 // Sind alle Kandidaten in der 6-Wochen-Pause, kommt der, der am längsten nicht dran war. Sonst bliebe der Screen stehen.
 const pick = (l) => l.find((r) => !paused(r)) || l.slice().sort((a, b) => lastShown(rid(b)) - lastShown(rid(a)))[0] || null;
-const warnungen = [];
 
 // Läufer: echte Verkäufe mit Umsatz (keine Gratis-Abgaben), ohne Dauerartikel
 const bestAll = list.filter((r) => r.sold > 0 && r._rev > 0).sort((a, b) => b.sold - a.sold || (b.revenue || 0) - (a.revenue || 0));
@@ -235,8 +242,12 @@ const best = bestF.slice(0, 3);
 const inStock = (r) => map.stock == null || r.stock == null || (r.stock > 0 && (!r.sizes || r.sizes.available.length > 0));
 const NOT_MATCH = /kids|kinder|\bb\+k\b|home/i;
 const hotL = bestF.filter((r) => inStock(r) && !NOT_MATCH.test(r.brand + ' ' + r.category));
-const hot = pick(hotL);
+// Vielleicht ein Dauerartikel: nur nehmen, wenn es sonst keinen Läufer gibt.
+const hot = pick(hotL.filter((r) => !nosUnklar(r))) || pick(hotL);
 if (hot && paused(hot)) warnungen.push('Alle Läufer waren in den letzten 6 Wochen schon dran, einer wiederholt sich.');
+
+const unklarVor = hot ? hotL.slice(0, hotL.indexOf(hot)).filter((r) => nosUnklar(r) && !paused(r)) : [];
+if (unklarVor.length) warnungen.push('Übersprungen, weil es Dauerartikel sein könnten: ' + unklarVor.slice(0, 5).map((r) => `${r.brand} ${titleOf(r)} (${rid(r)})`).join(', ') + '. Bitte im Laden klären.');
 
 // Penner: Bestand da, kaum verkauft, nicht neu eingetroffen. Enthält die Datei nur verkaufte Artikel,
 // sind das die langsamsten Teile mit dem meisten Bestand.
@@ -249,6 +260,7 @@ const bound = (r) => (r.stockValue != null ? r.stockValue : (r.stock || 0) * (r.
 const pen = slow.filter((r) => !NOT_MATCH.test(r.brand + ' ' + r.category)).sort((a, b) => bound(b) - bound(a));
 const rad = pick(pen.filter(inStock));
 if (rad && paused(rad)) warnungen.push('Alle Hidden Gems waren in den letzten 6 Wochen schon dran, eines wiederholt sich.');
+for (const r of [hot, rad]) if (r && nosUnklar(r)) warnungen.push(`${r.brand} ${titleOf(r)} (${rid(r)}) könnte ein Dauerartikel sein. Bitte im Laden klären.`);
 if (!hot || !rad) warnungen.push('Kein passender Artikel für ' + (!hot ? 'The Hottest' : 'Under the Radar') + ' gefunden. Der Screen bleibt auf der alten Woche.');
 const penShown = pen.slice(0, 3); if (rad && !penShown.some((r) => rid(r) === rid(rad))) penShown[Math.min(2, penShown.length)] = rad;
 const bestShown = best.slice(); if (hot && !bestShown.some((r) => rid(r) === rid(hot))) bestShown[Math.min(2, bestShown.length)] = hot;
@@ -279,6 +291,7 @@ const pickInfo = (r) => r && { id: rid(r), name: titleOf(r),  brand: r.brand, ca
   gespeichert: ['name', 'farbe', 'text', 'bild', 'passt'].filter((k) => { const v = exOf(r)[k]; return Array.isArray(v) ? v.length : v; }) };
 if (onlyPick) {
   console.log(JSON.stringify({ woche: weekId, spalten: Object.fromEntries(Object.entries(map).map(([k, v]) => [k, headers[v]])), artikel: list.length, ausgefiltert: skipped, nurVerkaufte: onlySold, warnungen, dauerartikelAussortiert: nosOut.slice(0, 5).map(pickInfo),
+    dauerartikelUnklar: bestF.filter(nosUnklar).slice(0, 10).map(pickInfo),
     laeufer: best.map(pickInfo), penner: penShown.map(pickInfo), screen: { hottest: pickInfo(hot), radar: pickInfo(rad) },
     passtKandidaten: { [hot ? rid(hot) : '-']: matchCands(hot), [rad ? rid(rad) : '-']: matchCands(rad) } }, null, 2));
   process.exit(0);
