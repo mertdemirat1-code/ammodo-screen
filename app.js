@@ -358,6 +358,7 @@
     $('#dBody').querySelectorAll('.m-art img').forEach(function (img) { setFoto(img, img.getAttribute('data-foto')); });
   }
   function renderChrome() {
+    $('#welcome').textContent = 'Willkommen bei ' + shopName();
     $('#setStand').textContent = state.data.meta.demo ? 'Es laufen Demodaten.' : (state.data.meta.updated ? 'Daten: Stand ' + state.data.meta.updated : '');
     $('#hint').textContent = (state.view === 'home' || listOf(state.section).length < 2) ? '' : 'Wischen oder Pfeile für das nächste Produkt';
   }
