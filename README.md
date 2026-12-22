@@ -30,6 +30,8 @@ Zeigt jede Woche einen Läufer („The Hottest“) und ein Hidden Gem („Under 
 
 Produktfotos: Einfarbige Hintergründe rechnet `app.js` (`fotoWeiss`) im Browser weiß. Das geht nur, wenn der Bildserver es erlaubt (Header `access-control-allow-origin`), sonst bleibt das Foto, wie es ist.
 
+Tiefe: `freistellen` in `app.js` schneidet das Teil aus einfarbigen Hintergründen aus, damit es vor der Karte schwebt. Bei hellen Teilen, unruhigen Fotos oder fehlender Freigabe bleibt das normale Foto.
+
 Kurze Beschreibung im Schaufenster: die erste Stelle im Text mit höchstens 80 Zeichen (`hookOf`).
 
 Öffnungszeiten, Feiertage, Telefonnummer und Datenschutz-Link stehen in `app.js` bei `SHOP`.

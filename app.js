@@ -84,26 +84,10 @@
     if (w < 20 || h < 20) return null;
     var c = document.createElement('canvas'); c.width = w; c.height = h;
     var x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(im, 0, 0, w, h);
-    var pic = x.getImageData(0, 0, w, h), d = pic.data, i, k, rand = [];
-    for (i = 0; i < w; i++) rand.push(i, n - w + i);
-    for (i = 1; i < h - 1; i++) rand.push(i * w, i * w + w - 1);
-    // Farbe des Hintergrunds: Mittelwert am Rand. Nur weiter, wenn der Rand hell und einfarbig ist.
-    var bg = [0, 1, 2].map(function (ch) { return rand.map(function (p) { return d[p * 4 + ch]; }).sort(function (a, b) { return a - b; })[rand.length >> 1]; });
-    if (Math.min.apply(null, bg) >= 253 || Math.min.apply(null, bg) < 150) return null;
-    var nah = rand.filter(function (p) { return Math.abs(d[p * 4] - bg[0]) < 16 && Math.abs(d[p * 4 + 1] - bg[1]) < 16 && Math.abs(d[p * 4 + 2] - bg[2]) < 16; });
-    if (nah.length < rand.length * .8) return null;
-    // Vom Rand nach innen: Hintergrund und weicher Schatten haben denselben Farbton und ändern sich langsam, die Kante des Teils springt.
-    var bb = bg[0] * bg[0] + bg[1] * bg[1] + bg[2] * bg[2], hell = new Float32Array(n), ok = new Uint8Array(n), maske = new Uint8Array(n), q = new Int32Array(n), a = 0, e = 0;
-    for (i = 0; i < n; i++) {
-      k = (d[i * 4] * bg[0] + d[i * 4 + 1] * bg[1] + d[i * 4 + 2] * bg[2]) / bb; hell[i] = k;
-      ok[i] = k > .3 && k < 1.15 && Math.abs(d[i * 4] - k * bg[0]) < 9 && Math.abs(d[i * 4 + 1] - k * bg[1]) < 9 && Math.abs(d[i * 4 + 2] - k * bg[2]) < 9 ? 1 : 0;
-    }
-    nah.forEach(function (p) { maske[p] = 1; q[e++] = p; });
-    function geh(von, p) { if (!maske[p] && ok[p] && Math.abs(hell[p] - hell[von]) < .035) { maske[p] = 1; q[e++] = p; } }
-    while (a < e) {
-      var p = q[a++], px = p % w;
-      if (px > 0) geh(p, p - 1); if (px < w - 1) geh(p, p + 1); if (p >= w) geh(p, p - w); if (p < n - w) geh(p, p + w);
-    }
+    var pic = x.getImageData(0, 0, w, h), d = pic.data, i, k, g = hintergrund(d, w, h);
+    // Nur bei einfarbigem Hintergrund, der noch nicht weiß ist
+    if (!g || Math.min.apply(null, g.bg) >= 253) return null;
+    var bg = g.bg, hell = g.hell, maske = g.maske;
     // Weiß rechnen, an der Kante weich auslaufend
     for (i = 0; i < n; i++) {
       var s = 0, m = 0, ix = i % w, iy = (i - ix) / w;
@@ -125,14 +109,131 @@
     var rd = Math.round(Math.max(u - o, re - l) * .08); o = Math.max(0, o - rd); l = Math.max(0, l - rd); u = Math.min(h, u + rd); re = Math.min(w, re + rd);
     var c2 = document.createElement('canvas'); c2.width = re - l; c2.height = u - o; c2.getContext('2d').drawImage(c, -l, -o); return c2;
   }
+  /* ---- Tiefe: das Teil schwebt vor seiner weißen Karte ----
+     Dafür wird es im Browser aus dem einfarbigen Hintergrund ausgeschnitten und bekommt einen eigenen weichen Schatten.
+     Helle Teile (weißes Hemd auf Weiß), unruhige Fotos und Fotos ohne Freigabe (CORS) bleiben als normales Foto auf der Karte. */
+  var teile = {};
+  function freiesTeil(url) {
+    return teile[url] = teile[url] || new Promise(function (done) {
+      var im = new Image(); im.crossOrigin = 'anonymous';
+      im.onerror = function () { delete teile[url]; done(null); };
+      im.onload = function () {
+        try {
+          var f = freistellen(im);
+          if (!f) return done(null);
+          f.teil.toBlob(function (b) { done(b ? { teil: URL.createObjectURL(b), schatten: f.schatten.toDataURL('image/png') } : null); }, 'image/png');
+        } catch (e) { done(null); }
+      };
+      im.src = url;
+    });
+  }
+  // Gibt null zurück, wenn sich das Teil nicht sauber ausschneiden lässt.
+  function freistellen(im) {
+    var z = Math.min(1, 1400 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.round(im.naturalWidth * z), h = Math.round(im.naturalHeight * z), n = w * h, i, k;
+    if (w < 200 || h < 200) return null;
+    var c = document.createElement('canvas'); c.width = w; c.height = h;
+    var x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(im, 0, 0, w, h);
+    var pic = x.getImageData(0, 0, w, h), g = hintergrund(pic.data, w, h);
+    if (!g) return null;
+    var d = pic.data, maske = g.maske, anzahl = 0, licht = 0, l = w, r = 0, o = h, u = 0;
+    for (i = 0; i < n; i++) if (!maske[i]) {
+      var ix = i % w, iy = (i - ix) / w; anzahl++; licht += g.hell[i];
+      if (ix < l) l = ix; if (ix > r) r = ix; if (iy < o) o = iy; if (iy > u) u = iy;
+    }
+    // Zu wenig übrig, ausgefranst oder fast so hell wie der Hintergrund: lieber das normale Foto
+    if (anzahl < n * .06 || anzahl < (r - l) * (u - o) * .4 || licht / anzahl > .78) return null;
+    // Kante: ein Bildpunkt nach innen, dann weich. So bleibt kein heller Saum.
+    var innen = new Uint8Array(n);
+    for (i = w; i < n - w; i++) innen[i] = !maske[i] && !maske[i - 1] && !maske[i + 1] && !maske[i - w] && !maske[i + w] ? 1 : 0;
+    for (i = 0; i < n; i++) {
+      var s = 0;
+      if (i > w && i < n - w - 1) for (var yy = -w; yy <= w; yy += w) for (var xx = -1; xx <= 1; xx++) s += innen[i + yy + xx];
+      d[i * 4 + 3] = Math.round(s / 9 * 255);
+    }
+    x.putImageData(pic, 0, 0);
+    // Teil und Schatten haben dieselbe Fläche mit gleichem Rand, damit sie genau übereinander liegen
+    var bw = r - l + 1, bh = u - o + 1, rd = Math.round(Math.max(bw, bh) * TEIL_RAND);
+    var t = document.createElement('canvas'); t.width = bw + 2 * rd; t.height = bh + 2 * rd; t.getContext('2d').drawImage(c, l, o, bw, bh, rd, rd, bw, bh);
+    return { teil: t, schatten: schattenVon(t) };
+  }
+  var TEIL_RAND = .08;
+  // Klein gerechnet und fertig weichgezeichnet, damit das Tablet beim Bewegen nichts mehr rechnen muss
+  function schattenVon(t) {
+    var z = 200 / Math.max(t.width, t.height), w = Math.round(t.width * z), h = Math.round(t.height * z), n = w * h, c = document.createElement('canvas'), i;
+    c.width = w; c.height = h; var x = c.getContext('2d'); x.drawImage(t, 0, 0, w, h);
+    var p = x.getImageData(0, 0, w, h), a = new Float32Array(n), R = 4;
+    for (i = 0; i < n; i++) a[i] = p.data[i * 4 + 3];
+    for (var lauf = 0; lauf < 6; lauf++) {
+      var b = new Float32Array(n), quer = lauf % 2 === 0;
+      for (i = 0; i < n; i++) {
+        var ix = i % w, iy = (i - ix) / w, s = 0;
+        for (var k = -R; k <= R; k++) { var q = quer ? ix + k : iy + k; if (q >= 0 && q < (quer ? w : h)) s += a[quer ? iy * w + q : q * w + ix]; }
+        b[i] = s / (2 * R + 1);
+      }
+      a = b;
+    }
+    for (i = 0; i < n; i++) { p.data[i * 4] = 7; p.data[i * 4 + 1] = 24; p.data[i * 4 + 2] = 30; p.data[i * 4 + 3] = a[i]; }
+    x.putImageData(p, 0, 0); return c;
+  }
+  // Vom Rand nach innen: was hell, einfarbig und ohne harte Kante mit dem Rand verbunden ist, gehört zum Hintergrund (auch der weiche Schatten)
+  function hintergrund(d, w, h) {
+    var n = w * h, rand = [], i, k;
+    for (i = 0; i < w; i++) rand.push(i, n - w + i);
+    for (i = 1; i < h - 1; i++) rand.push(i * w, i * w + w - 1);
+    var bg = [0, 1, 2].map(function (ch) { return rand.map(function (p) { return d[p * 4 + ch]; }).sort(function (a, b) { return a - b; })[rand.length >> 1]; });
+    if (Math.min.apply(null, bg) < 150) return null;
+    var nah = rand.filter(function (p) { return Math.abs(d[p * 4] - bg[0]) < 16 && Math.abs(d[p * 4 + 1] - bg[1]) < 16 && Math.abs(d[p * 4 + 2] - bg[2]) < 16; });
+    if (nah.length < rand.length * .8) return null;
+    var bb = bg[0] * bg[0] + bg[1] * bg[1] + bg[2] * bg[2], hell = new Float32Array(n), ok = new Uint8Array(n), maske = new Uint8Array(n), q = new Int32Array(n), a = 0, e = 0;
+    for (i = 0; i < n; i++) {
+      k = (d[i * 4] * bg[0] + d[i * 4 + 1] * bg[1] + d[i * 4 + 2] * bg[2]) / bb; hell[i] = k;
+      ok[i] = k > .3 && k < 1.15 && Math.abs(d[i * 4] - k * bg[0]) < 9 && Math.abs(d[i * 4 + 1] - k * bg[1]) < 9 && Math.abs(d[i * 4 + 2] - k * bg[2]) < 9 ? 1 : 0;
+    }
+    nah.forEach(function (p) { maske[p] = 1; q[e++] = p; });
+    function geh(von, p) { if (!maske[p] && ok[p] && Math.abs(hell[p] - hell[von]) < .035) { maske[p] = 1; q[e++] = p; } }
+    while (a < e) {
+      var p = q[a++], px = p % w;
+      if (px > 0) geh(p, p - 1); if (px < w - 1) geh(p, p + 1); if (p >= w) geh(p, p - w); if (p < n - w) geh(p, p + w);
+    }
+    return { bg: bg, nah: nah, hell: hell, maske: maske };
+  }
+  // Legt Schatten und Teil auf die Karte. Gelingt das Ausschneiden nicht, bleibt alles, wie es ist.
+  function mitTiefe(karte, halter, url, gilt) {
+    karte.classList.remove('tief');
+    freiesTeil(url).then(function (f) {
+      if (!f || !gilt()) return;
+      var s = new Image(), t = new Image(); s.className = 'schatten'; t.className = 'teil'; s.alt = ''; t.alt = '';
+      t.onload = function () { if (!gilt()) return; halter.querySelectorAll('.schatten, .teil').forEach(function (e) { e.remove(); }); halter.appendChild(s); halter.appendChild(t); karte.classList.add('tief'); };
+      s.src = f.schatten; t.src = f.teil;
+    });
+  }
+  /* Tablet: die Karte neigt sich zum Finger. Nur Drehung und Verschiebung, das schafft auch ein älteres Tablet. */
+  function bindKippen() {
+    var aktiv = null, sx = 0, sy = 0, weit = false;
+    function los() { if (aktiv) { aktiv.classList.remove('kippt'); ['--kx', '--ky', '--hub'].forEach(function (v) { aktiv.style.removeProperty(v); }); } aktiv = null; }
+    function kipp(e) {
+      var b = aktiv.parentNode.getBoundingClientRect(), x = Math.max(-1, Math.min(1, (e.clientX - b.left) / b.width * 2 - 1)), y = Math.max(-1, Math.min(1, (e.clientY - b.top) / b.height * 2 - 1));
+      aktiv.style.setProperty('--ky', (x * 9).toFixed(2) + 'deg'); aktiv.style.setProperty('--kx', (-y * 7).toFixed(2) + 'deg'); aktiv.style.setProperty('--hub', '1');
+    }
+    document.addEventListener('pointerdown', function (e) {
+      weit = false; los(); if (state.mode !== 'interactive' || state.remote) return;
+      var k = e.target.closest('.kipp'); if (!k) return;
+      aktiv = k; sx = e.clientX; sy = e.clientY; k.classList.add('kippt'); kipp(e);
+    });
+    document.addEventListener('pointermove', function (e) { if (!aktiv) return; if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 14) weit = true; kipp(e); });
+    ['pointerup', 'pointercancel'].forEach(function (t) { document.addEventListener(t, los); });
+    // Wer die Karte nur bewegt, will sie nicht öffnen. Kurzes Tippen öffnet wie bisher.
+    document.addEventListener('click', function (e) { if (weit && e.target.closest('.gate, .stage')) { e.stopPropagation(); e.preventDefault(); } weit = false; }, true);
+  }
   function paintArt(el, item, animate) {
     var old = el.querySelector('img');
     if (item.image && old && old.getAttribute('data-foto') === item.image) return;
     var turn = el._turn = (el._turn || 0) + 1;
+    var karte = el.closest('.kipp'); if (karte) karte.classList.remove('tief');
     el.innerHTML = item.image ? '' : noImg(item);
     if (item.image) {
       var img = new Image(); img.className = 'photo'; img.alt = item.name;
-      img.addEventListener('load', function () { if (el._turn === turn) { el.innerHTML = ''; el.appendChild(img); } });
+      img.addEventListener('load', function () { if (el._turn === turn) { el.innerHTML = ''; el.appendChild(img); if (karte) mitTiefe(karte, el, item.image, function () { return el._turn === turn; }); } });
       img.addEventListener('error', function () { if (el._turn === turn) el.innerHTML = noImg(item); });
       img.setAttribute('data-foto', item.image); setFoto(img, item.image);
     }
@@ -794,7 +895,7 @@
     if (kept) { try { d = normalize(kept); state.source = 'cache'; } catch (e) { d = null; } }
     if (!d) { d = normalize(DEMO); state.source = 'demo'; }
     state.data = d;
-    bind(); bindTeam(); bindLive(); bindWin(); renderChrome(); renderHome(false);
+    bind(); bindTeam(); bindLive(); bindWin(); bindKippen(); renderChrome(); renderHome(false);
     refreshReqUI();
     if (location.hash === '#praesentation') setMode('presentation', true); else setView('home');
     if (location.hash === '#schaufenster') openWin(true);
@@ -867,6 +968,7 @@
     el.querySelectorAll('.w-frame img').forEach(function (img) {
       img.addEventListener('error', function () { img.outerHTML = noImg(listOf(img.closest('.w-slide').getAttribute('data-sec'))[0]); });
       setFoto(img, img.getAttribute('data-foto'));
+      var rahmen = img.closest('.w-frame'); mitTiefe(rahmen, rahmen, img.getAttribute('data-foto'), function () { return rahmen.isConnected; });
     });
     el.style.setProperty('--wdur', win.dur + 'ms');
     win.i = win.i % Math.max(1, parts.length); winShow();
