@@ -851,7 +851,7 @@
         (hot ? '' : '<span class="gem">Hidden Gem</span>') + '</div></div>' +
       '<div class="w-text"><div class="w-top"><span class="mark">' + LOGO + '</span></div>' +
       '<div class="w-main"><h2 class="w-kick">' + (hot ? 'The <em>Hottest</em>' : 'Under the <em>Radar</em>') + '</h2>' +
-        '<p class="w-sub">' + (hot ? 'Unser angesagtester Artikel.' : 'Zu gut zum Übersehen.') + '</p>' +
+        '<p class="w-sub">' + (hot ? 'Unser angesagtester Artikel.' : 'Für alle, die genauer hinsehen.') + '</p>' +
         (hook ? '<p class="w-hook">' + esc(hook) + '</p>' : '') +
         '<p class="w-line">' + esc(itemLine(it)) + (it.price != null ? ' <span class="w-price">' + euro.format(it.price) + '</span>' : '') + '</p>' +
       '</div><div class="w-foot">' +
