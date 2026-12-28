@@ -46,7 +46,7 @@ export const istAccessoire = (r) => accWort.test(norm(r.category)) || accAnfang.
 
 // Anzüge kommen nie auf den Screen, auch nicht als Hidden Gem (Entscheidung Mert, 28.12.2026).
 // Einzelteile (Anzughose, Anzug-Sakko, Blazer) bleiben möglich, Jogging- oder Schlafanzüge sind keine Anzüge.
-const anzugWort = /\b(anzug|anzuege|smokings?|(business|hochzeits|smoking|woll|leinen|flanell|sommer|winter|party)(anzug|anzuege))\b(?! ?(hosen?|sakkos?|westen?|gilets?|jacken?|hemd(en)?|schuhe?|guertel|teile?)\b)/;
+const anzugWort = /\b(?!(jogging|trainings|sport|freizeit|haus|schlaf|bade|lauf|ski|schnee|regen|schutz)anz)(\w*anzug|\w*anzuege|smokings?)\b(?! ?(hosen?|sakkos?|westen?|gilets?|jacken?|hemd(en)?|schuhe?|guertel|teile?)\b)/;
 export const istAnzug = (r) => anzugWort.test(norm(r.category)) || (anzugWort.exec(norm(r.name)) || { index: -1 }).index === 0;
 
 export function dauerartikel(r, liste) {
