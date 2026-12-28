@@ -2,7 +2,10 @@
   'use strict';
   /* Ammodo: Kunden-Screen, Schaufenster, Handy-Reservierung und Team-Bereich.
      Daten kommen aus Supabase (siehe README.md). Nach Änderungen: node tools/version.mjs */
-  var DATA_URL = 'sortiment.json';
+  // Datenblatt des Geschäfts (geschaefte.js), gewählt über die Adresse: ?g=vips
+  var ALLE = window.AMMODO_GESCHAEFTE, GID = ((/[?&]g=([a-z0-9-]+)/i.exec(location.search) || [])[1] || '').toLowerCase();
+  if (!Object.prototype.hasOwnProperty.call(ALLE, GID)) GID = 'sagmeister';
+  var SHOP = ALLE[GID], DATA_URL = SHOP.daten;
 
   // Leerer Start, bis die erste Woche geladen ist (das Startbild liegt solange darüber).
   var DEMO = { meta: { demo: true }, hottest: [{ id: '-', name: '–' }], radar: [{ id: '-', name: '–' }] };
@@ -11,10 +14,12 @@
   function $(s) { return document.querySelector(s); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function num(v, d) { var n = Number(v); return isFinite(n) ? n : (d || 0); }
-  var euro = new Intl.NumberFormat('de-AT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+  var euro = new Intl.NumberFormat(SHOP.sprache, { style: 'currency', currency: SHOP.waehrung, maximumFractionDigits: 0 });
+  // Speicher je Geschäft getrennt. Sagmeister behält den alten Namen, sonst müssten die Tablets neu eingerichtet werden.
+  var SPEICHER = GID === 'sagmeister' ? 'ammodo:' : 'ammodo:' + GID + ':';
   var store = {
-    get: function (k, d) { try { var v = localStorage.getItem('ammodo:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-    set: function (k, v) { try { localStorage.setItem('ammodo:' + k, JSON.stringify(v)); } catch (e) {} }
+    get: function (k, d) { try { var v = localStorage.getItem(SPEICHER + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem(SPEICHER + k, JSON.stringify(v)); } catch (e) {} }
   };
   var SECTIONS = { hot: { key: 'hottest', title: 'The Hottest' }, radar: { key: 'radar', title: 'Under the Radar' } };
   var state = { data: null, source: 'demo', view: 'home', section: 'hot', mode: 'interactive', idx: { hot: 0, radar: 0 },
@@ -46,7 +51,10 @@
     return { meta: { demo: m.demo != null ? !!m.demo : true, updated: m.updated ? String(m.updated) : '', store: m.store ? String(m.store).slice(0, 60) : '' },
       hottest: mk(raw.hottest || raw.bestseller, 'h', 'hottest'), radar: mk(raw.radar || raw.underrated, 'r', 'radar') };
   }
-  function listOf(sec) { return state.data[SECTIONS[sec].key].slice(0, state.limit); }
+  function listOf(sec) { return drin(sec).slice(0, state.limit); }
+  // Teile, die das Team unter der Woche aus dem Schaufenster genommen hat, überspringen. Bisher nur in der Vorschau.
+  function raus() { var a = SHOP.vorschau ? store.get('raus', []) : []; return Array.isArray(a) ? a : []; }
+  function drin(sec) { var l = state.data[SECTIONS[sec].key], x = raus(), k = l.filter(function (it) { return x.indexOf(it.id) < 0; }); return k.length ? k : l; }
   function current(sec) { var l = listOf(sec); return l[Math.min(state.idx[sec], l.length - 1)]; }
 
   // Marke und Teil in einer Zeile: „Ein Cashmere-Pullover der Marke Zegna“. Den Artikel nur, wenn das Geschlecht sicher ist.
@@ -181,7 +189,7 @@
   }
   /* Anfragen zusätzlich an die Sammelstelle (Supabase) schicken.
      Erst in einen Postausgang auf dem Gerät, damit bei schlechtem WLAN nichts verloren geht. */
-  var SB_URL = 'https://bsxckavgvethfgkivbli.supabase.co', SB_KEY = 'sb_publishable_gE14Y4XTGvDb14Cz6lFT5g_TMYfKztQ', SB_STORE = 'sagmeister', sbBusy = false, sbRetry = null;
+  var SB_URL = 'https://bsxckavgvethfgkivbli.supabase.co', SB_KEY = 'sb_publishable_gE14Y4XTGvDb14Cz6lFT5g_TMYfKztQ', SB_STORE = GID, sbBusy = false, sbRetry = null;
 
   /* ---- Handy (QR-Code): Reservieren, Anprobe-Termin, Melden wenn die Größe wieder da ist ---- */
   var RES_TXT = {
@@ -190,11 +198,6 @@
     melden: { btn: 'Benachrichtigen, wenn wieder da', title: 'Wir melden uns', lead: 'Diese Größe ist gerade nicht da. Sobald sie wieder eintrifft, sagen wir Ihnen Bescheid.', ok: 'Danke! Sobald Ihre Größe wieder da ist, melden wir uns bei Ihnen.' }
   };
   function shopName() { return state.storeName || state.data.meta.store || 'uns'; }
-  /* Öffnungszeiten Bregenz laut sagmeister.at (Stand 12/2026): Mo-Fr 9.30-18, Sa 9.30-17, So zu.
-     Letzter Termin 30 Minuten vor Ladenschluss. Minuten seit Mitternacht: [auf, letzter Termin]. */
-  var SHOP = { tel: '+43 5574 43 190', privacy: 'https://sagmeister.at/dsgvo', hours: { 1: [570, 1050], 2: [570, 1050], 3: [570, 1050], 4: [570, 1050], 5: [570, 1050], 6: [570, 990] },
-    // Heiligabend und Silvester schließen die Geschäfte früher
-    special: { '12-24': [570, 750], '12-31': [570, 750] } };
   function two(n) { return ('0' + n).slice(-2); }
   function dayKey(d) { return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
   function easter(y) { // Gaußsche Osterformel (gregorianisch)
@@ -203,12 +206,12 @@
     return new Date(y, Math.floor(n / 31) - 1, n % 31 + 1);
   }
   function isHoliday(d) {
-    if (['01-01', '01-06', '05-01', '08-15', '10-26', '11-01', '12-08', '12-25', '12-26'].indexOf(two(d.getMonth() + 1) + '-' + two(d.getDate())) > -1) return true;
+    if (SHOP.feiertage.indexOf(two(d.getMonth() + 1) + '-' + two(d.getDate())) > -1) return true;
     var o = easter(d.getFullYear());
-    return [1, 39, 50, 60].some(function (n) { return dayKey(new Date(o.getFullYear(), o.getMonth(), o.getDate() + n)) === dayKey(d); });
+    return SHOP.nachOstern.some(function (n) { return dayKey(new Date(o.getFullYear(), o.getMonth(), o.getDate() + n)) === dayKey(d); });
   }
   function slotsOf(d) {
-    if (isHoliday(d)) return [];
+    if (!SHOP.hours || isHoliday(d)) return [];
     var h = SHOP.special[two(d.getMonth() + 1) + '-' + two(d.getDate())] || SHOP.hours[d.getDay()]; if (!h || !SHOP.hours[d.getDay()]) return [];
     var now = new Date(), min = dayKey(now) === dayKey(d) ? now.getHours() * 60 + now.getMinutes() + 60 : 0, o = [];
     for (var t = h[0]; t <= h[1]; t += 30) if (t >= min) o.push(two(Math.floor(t / 60)) + ':' + two(t % 60));
@@ -232,10 +235,10 @@
     var out = known(cur) && it.variants.available.indexOf(cur) < 0, k = state.resForm;
     if (state.resDone) return '<div class="res res--ok" role="status"><p>' + esc(state.resDone) + '</p></div>';
     if (!k) {
-      if (needsSize(it) && !cur) return '<div class="res"><p class="res-lead">Wählen Sie oben Ihre Größe. Dann können Sie das Teil reservieren oder einen Anprobe-Termin vereinbaren.</p></div>';
+      if (needsSize(it) && !cur) return '<div class="res"><p class="res-lead">Wählen Sie oben Ihre Größe. Dann können Sie das Teil reservieren' + (SHOP.hours ? ' oder einen Anprobe-Termin vereinbaren' : '') + '.</p></div>';
       if (out) return '<div class="res"><p class="res-lead">Größe ' + esc(cur) + ' ist gerade nicht da.</p><button type="button" class="d-act d-act--res" data-act="res-open" data-kind="melden">' + RES_TXT.melden.btn + '</button></div>';
       return '<div class="res"><button type="button" class="d-act d-act--res" data-act="res-open" data-kind="reservierung">' + RES_TXT.reservierung.btn + (known(cur) ? ' · Gr. ' + esc(cur) : '') + '</button>' +
-        '<button type="button" class="d-act" data-act="res-open" data-kind="termin">' + RES_TXT.termin.btn + '</button></div>';
+        (SHOP.hours ? '<button type="button" class="d-act" data-act="res-open" data-kind="termin">' + RES_TXT.termin.btn + '</button>' : '') + '</div>';
     }
     var t = RES_TXT[k];
     return '<form class="res res-form" id="resForm" novalidate><h3>' + t.title + '</h3><p class="res-lead">' + t.lead + '</p>' +
@@ -248,7 +251,7 @@
       '<label class="res-check"><input type="checkbox" name="newsletter"> <span>Ja, ich möchte jede Woche das neue Teil per E-Mail bekommen. Abmelden geht jederzeit.</span></label>' +
       '<p class="res-msg" id="resMsg" role="alert"></p>' +
       '<div class="res-acts"><button type="submit" class="d-act d-act--res" id="resGo">Absenden</button><button type="button" class="d-act" data-act="res-cancel">Abbrechen</button></div>' +
-      '<p class="res-privacy">Ihre Angaben gehen nur an ' + esc(shopName()) + ' und werden nur für diese Anfrage verwendet. Wir löschen sie nach 30 Tagen' + (k === 'melden' ? ', Wartelisten nach 90 Tagen' : '') + ', außer Sie möchten die wöchentliche E-Mail. <a href="' + esc(SHOP.privacy) + '" target="_blank" rel="noopener">Datenschutzerklärung</a></p></form>';
+      '<p class="res-privacy">Ihre Angaben gehen nur an ' + esc(shopName()) + ' und werden nur für diese Anfrage verwendet. Wir löschen sie nach 30 Tagen' + (k === 'melden' ? ', Wartelisten nach 90 Tagen' : '') + ', außer Sie möchten die wöchentliche E-Mail.' + (SHOP.privacy ? ' <a href="' + esc(SHOP.privacy) + '" target="_blank" rel="noopener">Datenschutzerklärung</a>' : '') + '</p></form>';
   }
   function resSubmit(f) {
     var it = current(state.section), cur = sizeOf(it), k = state.resForm, v = function (n) { return (f.elements[n] && f.elements[n].value || '').trim(); };
@@ -260,12 +263,14 @@
       groesse: cur ? (cur === '?' ? 'unsicher' : cur === '+' ? v('wunsch') : String(cur)).slice(0, 20) : null, name: v('name').slice(0, 80), email: email.slice(0, 120), telefon: v('telefon').slice(0, 40) || null,
       newsletter: !!f.elements.newsletter.checked, termin_at: null };
     if (k === 'termin') { var d = new Date(v('tag') + 'T' + v('zeit') + ':00'); if (!isFinite(d.getTime()) || d < new Date()) { msg.textContent = 'Bitte wählen Sie eine Zeit in der Zukunft.'; return; } row.termin_at = d.toISOString(); }
+    if (SHOP.vorschau) { msg.textContent = 'Das ist eine Vorschau, es wird nichts gesendet.'; return; }
     $('#resGo').disabled = true; msg.textContent = '';
     fetch(SB_URL + '/rest/v1/reservierungen', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify(row) })
       .then(function (r) { if (!r.ok) throw new Error('Status ' + r.status); state.resDone = RES_TXT[k].ok; state.resForm = ''; renderDetail(); })
-      .catch(function () { $('#resGo').disabled = false; msg.innerHTML = 'Das hat gerade nicht geklappt. Bitte versuchen Sie es nochmal oder rufen Sie uns an: <a href="tel:' + SHOP.tel.replace(/\s/g, '') + '">' + SHOP.tel + '</a>'; });
+      .catch(function () { $('#resGo').disabled = false; msg.innerHTML = 'Das hat gerade nicht geklappt. Bitte versuchen Sie es nochmal' + (SHOP.tel ? ' oder rufen Sie uns an: <a href="tel:' + SHOP.tel.replace(/\s/g, '') + '">' + SHOP.tel + '</a>' : '.'); });
   }
   function countScan(id) {
+    if (SHOP.vorschau) return;
     try { var key = 'scan:' + id; if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (e) {}
     fetch(SB_URL + '/rest/v1/scans', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
       body: JSON.stringify({ store: SB_STORE, item_id: String(id).slice(0, 80), quelle: 'fenster' }) }).catch(function () {});
@@ -278,7 +283,7 @@
   }
   // Schickt eine Anfrage nach der anderen. Eine, die Supabase endgültig ablehnt, fliegt raus und blockiert die anderen nicht.
   function sbFlush() {
-    if (sbBusy) return;
+    if (sbBusy || SHOP.vorschau) return;
     var q = store.get('outbox', []); if (!Array.isArray(q) || !q.length) return;
     sbBusy = true;
     sbPost('anfragen', q[0]).then(function (r) {
@@ -287,6 +292,7 @@
     }).catch(function () { sbBusy = false; clearTimeout(sbRetry); sbRetry = setTimeout(sbFlush, 15000); });
   }
   function sbSend(it, sec, sz) {
+    if (SHOP.vorschau) return;
     var q = store.get('outbox', []); if (!Array.isArray(q)) q = [];
     q.push({ store: SB_STORE, item_id: String(it.id).slice(0, 80), item_name: String(it.name + (it.brand ? ' · ' + it.brand : '') + (sz ? ' · ' + sizeText(sz) : '')).slice(0, 120), section: sec, geraet: String(store.get('device', '') || '').slice(0, 40) || null, created_at: new Date().toISOString() });
     store.set('outbox', q.slice(-300)); sbFlush();
@@ -445,7 +451,7 @@
   // sortiment.json springt nur ein, wenn das Gerät noch gar keine Daten hat.
   function load() {
     clearTimeout(state.loadT);
-    sbRow('screen').catch(function (e) { if (state.source !== 'demo') throw e; return getJSON(DATA_URL).then(function (d) { state.spare = true; return d; }); })
+    (SHOP.vorschau ? getJSON(DATA_URL) : sbRow('screen')).catch(function (e) { if (state.source !== 'demo') throw e; return getJSON(DATA_URL).then(function (d) { state.spare = true; return d; }); })
       .then(function (raw) {
         var same = JSON.stringify(raw) === JSON.stringify(store.get('lastData', null)) && state.source === 'file';
         state.err = ''; state.loadedAt = new Date().toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
@@ -569,18 +575,28 @@
     if (!S) lgMsg('Dieses Gerät kann die Daten nicht entschlüsseln. Bitte die Seite über https öffnen.', true);
     setTimeout(function () { $('#lgName').focus({ preventScroll: true }); }, 50);
   }
+  // Bestand und Größen der eigenen Filiale (nur wenn das Datenblatt eine Filiale nennt)
+  function hier(r) {
+    var b = r.bestand || {}, f = r.filialen || {};
+    return { stock: num(b[SHOP.filiale]), sizes: { all: (r.sizes && r.sizes.all) || [], available: f[SHOP.filiale] || [] } };
+  }
   function sizesHTML(r) {
-    var s = r.sizes; if (!s || !Array.isArray(s.all) || !s.all.length) return '';
+    var s = SHOP.filiale ? hier(r).sizes : r.sizes; if (!s || !Array.isArray(s.all) || !s.all.length) return '';
     var av = (s.available || []).map(String);
     return '<ul class="vars vars--s">' + s.all.map(function (v) { v = String(v); var on = av.indexOf(v) > -1;
       return '<li class="' + (on ? '' : 'out') + '">' + esc(v) + (on ? '' : '<span class="sr"> nicht mehr da</span>') + '</li>'; }).join('') + '</ul>';
   }
   // Welche Größe hängt in welcher Filiale (nur wenn der Export mehrere Filialen enthält)
   function whereHTML(r) {
+    if (SHOP.filiale) {
+      var an = Object.keys(r.filialen || {}).filter(function (k) { return k !== SHOP.filiale && r.filialen[k].length; });
+      return an.length ? '<span class="t-meta">' + (hier(r).stock > 0 ? 'Auch in ' : 'Nur in ') + esc(an.map(function (k) { return k + ': ' + r.filialen[k].join(', '); }).join('  ·  ')) + '</span>' : '';
+    }
     var f = r.filialen && typeof r.filialen === 'object' ? Object.keys(r.filialen) : []; if (f.length < 2) return '';
     return '<span class="t-meta">' + esc(f.map(function (k) { return k + ': ' + r.filialen[k].join(', '); }).join('  ·  ')) + '</span>';
   }
   function lowStock(r) {
+    if (SHOP.filiale) { var h = hier(r); return h.stock > 0 && (h.stock <= 3 || (h.sizes.all.length > 2 && h.sizes.available.length <= 2)); }
     var n = r.stock != null && r.stock !== '' && isFinite(Number(r.stock)) ? Number(r.stock) : null, s = r.sizes;
     return (n != null && n <= 3) || !!(s && Array.isArray(s.all) && Array.isArray(s.available) && s.all.length > 2 && s.available.length <= 2);
   }
@@ -588,7 +604,7 @@
     if (!Array.isArray(rows) || !rows.length) return '<p>Nichts eingetragen.</p>';
     return '<ol class="trank">' + rows.map(function (r) {
       var id = String(r.artNo || r.name), tag = id === cur.hot ? '<span class="tag">Auf dem Screen</span>' : id === cur.radar ? '<span class="tag tag--gem">Hidden Gem der Woche</span>' : '';
-      var val = kind === 'hot' ? Math.round(num(r.sold)) + '× verkauft' : kind === 'low' ? (r.stock != null ? 'noch ' + Math.round(num(r.stock)) + ' Stk' : '') : (r.since ? 'liegt seit ' + r.since : '');
+      var val = kind === 'hot' ? Math.round(num(r.sold)) + '× verkauft' : kind === 'low' ? (r.stock != null ? 'noch ' + Math.round(num(SHOP.filiale ? hier(r).stock : r.stock)) + ' Stk' : '') : (r.since ? 'liegt seit ' + r.since : '');
       var meta = [r.brand, r.color, r.category].filter(Boolean).join('  ·  ') + (r.note ? '  —  ' + r.note : '');
       return '<li><span class="t-name">' + esc(r.name) + tag + '</span><span class="t-val">' + esc(val) + '</span><span class="t-meta">' + esc(meta) + '</span>' + sizesHTML(r) + whereHTML(r) + '</li>';
     }).join('') + '</ol>';
@@ -641,6 +657,7 @@
     titleCount();
   }
   function resDone(id) {
+    if (SHOP.vorschau) { resv.rows = resv.rows.filter(function (x) { return String(x.id) !== String(id); }); renderRes(); return; }
     fetch(SB_URL + '/rest/v1/rpc/reservierung_erledigt', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ code: live.code, p_id: id }) })
       .then(function (r) { if (!r.ok) throw new Error(); resv.rows = resv.rows.filter(function (x) { return String(x.id) !== String(id); }); renderRes(); })
       .catch(function () { resv.err = true; renderRes(); });
@@ -716,6 +733,36 @@
     $('#resLive').addEventListener('click', function (e) { var b = e.target.closest('[data-done-res]'); if (b) { b.disabled = true; resDone(b.getAttribute('data-done-res')); } });
   }
 
+  // Team-Bereich einer Filiale: was im Schaufenster hängt, Reservierungen, dann Bestand hier und in den anderen Filialen
+  function fensterPanel() {
+    var x = raus();
+    return '<div class="grid2 grid1"><div class="panel"><h2>Jetzt in Ihrem Schaufenster</h2>' + ['hot', 'radar'].map(function (sec) {
+      var it = drin(sec)[0], weg = state.data[SECTIONS[sec].key].filter(function (y) { return x.indexOf(y.id) > -1; }), rest = drin(sec).length > 1;
+      return '<div class="lreq lreq--fenster"><span class="lreq-name">' + esc(it.name) + '<span class="tag' + (sec === 'radar' ? ' tag--gem">Hidden Gem' : '">The Hottest') + '</span></span>' +
+        (rest ? '<button type="button" class="btn" data-raus="' + esc(it.id) + '">Ausverkauft, rausnehmen</button>' : '<span class="lreq-meta">Kein weiteres Teil bereit</span>') +
+        '<span class="lreq-meta">' + esc([it.brand, it.category, 'Gr. ' + it.variants.available.join(', ')].filter(Boolean).join('  ·  ')) + '</span>' +
+        weg.map(function (y) { return '<span class="lreq-meta lreq-weg">' + esc(y.name) + ' ist aus dem Schaufenster genommen. <button type="button" class="lnk" data-rein="' + esc(y.id) + '">Rückgängig</button></span>'; }).join('') + '</div>';
+    }).join('') + '</div></div>';
+  }
+  function renderFiliale(w) {
+    $('#teamView h1').textContent = 'Diese Woche in ' + SHOP.filiale;
+    $('#reqPanel').hidden = false;
+    if (SHOP.tablets === false) { $('#reqLive').hidden = true; $('#reqPanel .row').hidden = true; $('#reqPanel .row').style.display = 'none'; $('#reqPanel .panel > h2').style.margin = '0'; }
+    var best = w.bestseller || [], pen = (w.penner || []).filter(function (r) { return hier(r).stock > 0; }), low = best.concat(pen).filter(lowStock);
+    var cur = { hot: drin('hot')[0].id, radar: drin('radar')[0].id };
+    $('#teamBody').innerHTML = fensterPanel() +
+      '<div class="grid2 grid1"><div class="panel panel--focus"><h2>Fokus der Woche</h2><ol class="focus">' + (w.focus || []).slice(0, 3).map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ol></div></div>' +
+      '<div class="grid2"><div class="panel"><h2>Was läuft · alle Filialen zusammen</h2>' + teamList(best, 'hot', cur) + '</div>' +
+      '<div class="panel"><h2>Was bei uns liegt · bitte zeigen</h2>' + teamList(pen, 'radar', cur) + '</div></div>' +
+      '<div class="grid2 grid1"><div class="panel"><h2>Bei uns fast weg</h2>' + (low.length ? teamList(low, 'low', cur) : '<p>Gerade ist nichts knapp.</p>') + '</div></div>' +
+      '<p class="src">Größen und Bestand gelten für ' + esc(SHOP.filiale) + '. Durchgestrichene Größen sind bei uns nicht da. Stand: ' + esc(w.updated) + '.</p>';
+  }
+  function fensterKlick(e) {
+    var b = e.target.closest('[data-raus],[data-rein]'); if (!b) return;
+    var id = b.getAttribute('data-raus') || b.getAttribute('data-rein'), l = raus().filter(function (x) { return x !== id; });
+    if (b.hasAttribute('data-raus')) l.push(id);
+    store.set('raus', l); renderTeam();
+  }
   function renderTeam() {
     var w = team.data; if (!w) return;
     if (w.anfragenCode) liveStart(w.anfragenCode);
@@ -723,6 +770,7 @@
     $('#tFlag').hidden = !w.demo;
     $('#tDate').textContent = new Date().toLocaleDateString('de-AT', { weekday: 'long', day: 'numeric', month: 'long' });
     $('#teamSub').textContent = 'Auswertung der ' + weekLabel(w.id) + (w.from && w.to ? ' (' + w.from + ' bis ' + w.to + ')' : '');
+    if (SHOP.filiale) { renderFiliale(w); return; }
     var cur = { hot: w.screen && w.screen.hot ? String(w.screen.hot) : '', radar: w.screen && w.screen.radar ? String(w.screen.radar) : '' };
     var focus = Array.isArray(w.focus) ? w.focus : [], low = (w.bestseller || []).concat(w.penner || []).filter(lowStock);
     $('#teamBody').innerHTML =
@@ -733,6 +781,13 @@
       '<p class="src">' + (w.nurVerkaufte ? 'Die Liste kennt nur Größen, die letzte Woche verkauft wurden. Weitere Größen bitte im Regal oder in Advarics prüfen. ' : '') + 'Durchgestrichene Größen sind nicht mehr da. Stand: ' + esc(w.updated || weekLabel(w.id)) + '.</p>';
   }
   function loadTeam() {
+    if (SHOP.vorschau && SHOP.filiale) return getJSON(SHOP.daten).then(function (d) {
+      if (!team.open) return;
+      if (state.source === 'demo') applyData(d, 'file');
+      team.data = d.team; resv.first = false;
+      resv.rows = (d.team.reservierungen || []).map(function (x) { return Object.assign({ gueltig_bis: new Date(Date.now() + x.bis_h * 36e5).toISOString() }, x); });
+      renderTeam(); renderRes(); $('#teamOut').hidden = true;
+    });
     if (!team.key) return Promise.resolve();
     return readTeam(team.key).then(function (d) { team.data = d; if (team.open) renderTeam(); })
       .catch(function () { if (!team.data) { lgMsg('Die Team-Daten ließen sich nicht laden. Bitte später nochmal versuchen.', true); showLogin(); } });
@@ -742,6 +797,7 @@
     if (location.hash !== '#team') { try { location.hash = 'team'; } catch (e) {} }
     clearInterval(team.t); team.t = setInterval(loadTeam, 600000);
     if (team.data) { renderTeam(); loadTeam(); return; }
+    if (SHOP.vorschau && SHOP.filiale) { loadTeam(); return; }
     var kept = store.get('teamkey', null);
     if (kept && S) {
       S.importKey('jwk', kept, EC, true, ['deriveKey']).then(function (k) { team.key = k; return loadTeam(); }, function () { store.set('teamkey', null); showLogin(); });
@@ -753,10 +809,12 @@
   }
   function bindTeam() {
     $('#btnTeam').addEventListener('click', openTeam);
+    $('#teamBody').addEventListener('click', fensterKlick);
     $('#teamBack').addEventListener('click', function () { closeTeam(); setView('home'); });
     $('#teamOut').addEventListener('click', function () { signOut(); showLogin(); });
     $('#login').addEventListener('submit', function (e) {
       e.preventDefault(); if (!S) return;
+      if (SHOP.vorschau) { lgMsg('Der Team-Bereich ist für dieses Geschäft noch nicht eingerichtet.', true); return; }
       var name = $('#lgName').value, pw = $('#lgPw').value;
       if (!name.trim() || !pw) { lgMsg('Bitte Name und Passwort eingeben.', true); return; }
       $('#lgGo').disabled = true; lgMsg('Wird geprüft …');
@@ -775,7 +833,7 @@
   /* ---- Wochendaten aus Supabase (Tabelle ammodo_daten) ----
      screen = öffentlich (nur was Kunden sehen), team = verschlüsselt. Geschrieben wird nur von tools/wochenimport.mjs. */
   function sbRow(art) {
-    if (!SB_URL) return Promise.reject(new Error('aus'));
+    if (!SB_URL || SHOP.vorschau) return Promise.reject(new Error('aus'));
     return fetch(SB_URL + '/rest/v1/ammodo_daten?select=inhalt&store=eq.' + encodeURIComponent(SB_STORE) + '&art=eq.' + art, { headers: { apikey: SB_KEY }, cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('Status ' + r.status); return r.json(); })
       .then(function (rows) { if (!rows || !rows[0] || !rows[0].inhalt) throw new Error('leer'); return rows[0].inhalt; });
@@ -815,13 +873,16 @@
   }
 
   /* ---- Schaufenster ---- */
+  if (SHOP.logo) {
+    var haus = $('.duo .haus'); haus.className = 'haus haus--' + GID; haus.innerHTML = SHOP.logo; haus.setAttribute('aria-label', SHOP.name);
+  }
   var LOGO = $('.mark').innerHTML, DUO = $('.duo').outerHTML;
   var win = { on: false, i: 0, t: null, taps: [] };
   function qrSvg(text) {
     if (!window.qrcode) return '';
     try { var q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch (e) { return ''; }
   }
-  function itemLink(it) { return location.origin + location.pathname + '?s=fenster#teil=' + encodeURIComponent(it.id); }
+  function itemLink(it) { return location.origin + location.pathname + (GID === 'sagmeister' ? '?' : '?g=' + GID + '&') + 's=fenster#teil=' + encodeURIComponent(it.id); }
   // Kurze Beschreibung: "lead", sonst die erste kurze Stelle aus dem Text (höchstens 80 Zeichen, nie mitten im Satz abgeschnitten)
   function hookOf(it) {
     if (it.lead && it.lead.length <= 80) return it.lead;
@@ -835,10 +896,11 @@
   // Spruch beim QR-Code. Außerhalb der Öffnungszeiten (SHOP) steht bei beiden Teilen der Ladenschluss-Spruch.
   var QR_TXT = {
     hot: 'Eigentlich wolltest du<br>nur vorbeigehen.',
-    radar: 'Das trägt in Vorarlberg<br>noch fast keiner.',
+    radar: SHOP.spruchRadar,
     zu: 'Du stehst vor einem geschlossenen Geschäft.<br>Muss gut sein, das Teil.'
   };
   function isOpen(d) {
+    if (!SHOP.hours) return true;
     var h = !isHoliday(d) && SHOP.hours[d.getDay()] && (SHOP.special[two(d.getMonth() + 1) + '-' + two(d.getDate())] || SHOP.hours[d.getDay()]);
     var m = d.getHours() * 60 + d.getMinutes();
     return !!h && m >= h[0] && m < h[1] + 30; // Ladenschluss = letzter Termin + 30 Minuten

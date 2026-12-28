@@ -40,6 +40,9 @@ em { font-family: var(--akzent); font-style: italic; font-weight: 400; letter-sp
 .duo { display: inline-flex; align-items: flex-start; flex: none; }
 .duo .mark { margin-top: .3em; }
 .duo .mal { width: .5em; height: .5em; margin: .5em .75em 0; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linecap: round; opacity: .7; }
+/* Vips: so hoch wie die Ammodo-Blöcke und auf gleicher Linie */
+.haus--vips { margin-top: .3em; }
+.haus--vips svg { height: 1em; aspect-ratio: 196.1 / 51.7; }
 .bar .duo { font-size: 1.1rem; }
 
 /* Etikett */
@@ -255,6 +258,9 @@ em { font-family: var(--akzent); font-style: italic; font-weight: 400; letter-sp
 .lreq:first-child { border-top: 0; }
 .lreq-name, .t-name { font-size: clamp(1.1rem, 2.2vmin, 1.4rem); font-weight: 560; letter-spacing: -.02em; line-height: 1.2; }
 .lreq-meta { font-size: clamp(13px, .86rem, 17px); line-height: 1.4; color: var(--schiefer); }
+@media (max-width: 560px) { .lreq--fenster { grid-template-columns: 1fr; } .lreq--fenster .btn { order: 1; margin-top: .5rem; justify-self: start; } .lreq-weg { order: 2; } }
+.lreq-weg { grid-column: 1 / -1; }
+.lnk { min-height: 44px; padding: 0 .3em; color: var(--tiefe); font-weight: 550; text-decoration: underline; text-underline-offset: .2em; }
 .lreq-new { animation: pulse 1.2s ease-in-out 3; }
 @keyframes pulse { 50% { background: var(--hauch); } }
 .focus { margin: 0; padding: 0; list-style: none; counter-reset: f; }
