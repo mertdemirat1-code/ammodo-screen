@@ -16,6 +16,7 @@ Zeigt jede Woche einen Läufer („The Hottest“) und ein Hidden Gem („Under 
 - `index.html`: Aufbau der Seite, `styles.css`: Aussehen, `app.js`: Verhalten
 - `fonts/` und `bilder/`: Schriften (Geist, Newsreader kursiv) und die Struktur-Hintergründe der Markenrichtung „Nebel“. Farben und Abstände stehen als Variablen ganz oben in `styles.css`.
 - `geschaefte.js`: ein Datenblatt je Geschäft (Logo, Währung, Öffnungszeiten, Sprüche). Auswahl über die Adresse, z. B. `/?g=vips#schaufenster`
+- `vorschau-feldkirch.json`: erfundene Beispieldaten für die Feldkirch-Vorschau (`/?g=feldkirch#team`)
 - `vorschau-vips.json`: Beispielteile für die Vips-Vorschau, keine echten Daten von Vips
 - `version.json`: aktuelle Version. Tablets und Schaufenster prüfen sie alle 10 Minuten und laden sich neu, wenn niemand davor steht.
 - `sortiment.json`: Ersatz, falls ein Gerät beim allerersten Start die Datenbank nicht erreicht

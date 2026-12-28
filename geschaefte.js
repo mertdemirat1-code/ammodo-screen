@@ -1,6 +1,7 @@
 /* Ein Datenblatt je Geschäft. Welches gilt, steht in der Adresse: ohne Angabe Sagmeister, mit ?g=vips Vips.
    Nichts Geheimes hier eintragen, die Datei ist öffentlich.
-   vorschau: true  -> nur Beispielteile aus "daten", nichts wird gelesen oder gesendet, kein Team-Bereich.
+   vorschau: true  -> nur Beispielteile aus "daten", nichts wird gelesen oder gesendet, kein echter Team-Bereich.
+   filiale         -> der Team-Bereich zeigt Bestand und Größen dieser Filiale, andere Filialen daneben.
    logo            -> null: das Logo aus index.html bleibt, sonst ein SVG ohne Hintergrund; name = Name dazu für Vorleseprogramme.
    hours           -> Minuten seit Mitternacht [auf, letzter Termin], letzter Termin 30 Minuten vor Ladenschluss.
                       null = noch unbekannt: kein Termin-Knopf und nie der Spruch „geschlossen“. */
@@ -14,6 +15,14 @@ window.AMMODO_GESCHAEFTE = {
     special: { '12-24': [570, 750], '12-31': [570, 750] },
     feiertage: ['01-01', '01-06', '05-01', '08-15', '10-26', '11-01', '12-08', '12-25', '12-26'],
     nachOstern: [1, 39, 50, 60],
+    spruchRadar: 'Das trägt in Vorarlberg<br>noch fast keiner.'
+  },
+  // Gleiche Marke wie Bregenz, eigener Bestand. filiale = Name der Filiale in der Wochenliste.
+  feldkirch: {
+    logo: null, daten: 'vorschau-feldkirch.json', vorschau: true, filiale: 'Feldkirch', tablets: false,
+    sprache: 'de-AT', waehrung: 'EUR',
+    // Telefon und Öffnungszeiten von Feldkirch fehlen noch.
+    tel: '', privacy: 'https://sagmeister.at/dsgvo', hours: null, special: {}, feiertage: [], nachOstern: [],
     spruchRadar: 'Das trägt in Vorarlberg<br>noch fast keiner.'
   },
   vips: {

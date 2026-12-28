@@ -51,7 +51,10 @@
     return { meta: { demo: m.demo != null ? !!m.demo : true, updated: m.updated ? String(m.updated) : '', store: m.store ? String(m.store).slice(0, 60) : '' },
       hottest: mk(raw.hottest || raw.bestseller, 'h', 'hottest'), radar: mk(raw.radar || raw.underrated, 'r', 'radar') };
   }
-  function listOf(sec) { return state.data[SECTIONS[sec].key].slice(0, state.limit); }
+  function listOf(sec) { return drin(sec).slice(0, state.limit); }
+  // Teile, die das Team unter der Woche aus dem Schaufenster genommen hat, überspringen. Bisher nur in der Vorschau.
+  function raus() { var a = SHOP.vorschau ? store.get('raus', []) : []; return Array.isArray(a) ? a : []; }
+  function drin(sec) { var l = state.data[SECTIONS[sec].key], x = raus(), k = l.filter(function (it) { return x.indexOf(it.id) < 0; }); return k.length ? k : l; }
   function current(sec) { var l = listOf(sec); return l[Math.min(state.idx[sec], l.length - 1)]; }
 
   // Marke und Teil in einer Zeile: „Ein Cashmere-Pullover der Marke Zegna“. Den Artikel nur, wenn das Geschlecht sicher ist.
@@ -572,18 +575,28 @@
     if (!S) lgMsg('Dieses Gerät kann die Daten nicht entschlüsseln. Bitte die Seite über https öffnen.', true);
     setTimeout(function () { $('#lgName').focus({ preventScroll: true }); }, 50);
   }
+  // Bestand und Größen der eigenen Filiale (nur wenn das Datenblatt eine Filiale nennt)
+  function hier(r) {
+    var b = r.bestand || {}, f = r.filialen || {};
+    return { stock: num(b[SHOP.filiale]), sizes: { all: (r.sizes && r.sizes.all) || [], available: f[SHOP.filiale] || [] } };
+  }
   function sizesHTML(r) {
-    var s = r.sizes; if (!s || !Array.isArray(s.all) || !s.all.length) return '';
+    var s = SHOP.filiale ? hier(r).sizes : r.sizes; if (!s || !Array.isArray(s.all) || !s.all.length) return '';
     var av = (s.available || []).map(String);
     return '<ul class="vars vars--s">' + s.all.map(function (v) { v = String(v); var on = av.indexOf(v) > -1;
       return '<li class="' + (on ? '' : 'out') + '">' + esc(v) + (on ? '' : '<span class="sr"> nicht mehr da</span>') + '</li>'; }).join('') + '</ul>';
   }
   // Welche Größe hängt in welcher Filiale (nur wenn der Export mehrere Filialen enthält)
   function whereHTML(r) {
+    if (SHOP.filiale) {
+      var an = Object.keys(r.filialen || {}).filter(function (k) { return k !== SHOP.filiale && r.filialen[k].length; });
+      return an.length ? '<span class="t-meta">' + (hier(r).stock > 0 ? 'Auch in ' : 'Nur in ') + esc(an.map(function (k) { return k + ': ' + r.filialen[k].join(', '); }).join('  ·  ')) + '</span>' : '';
+    }
     var f = r.filialen && typeof r.filialen === 'object' ? Object.keys(r.filialen) : []; if (f.length < 2) return '';
     return '<span class="t-meta">' + esc(f.map(function (k) { return k + ': ' + r.filialen[k].join(', '); }).join('  ·  ')) + '</span>';
   }
   function lowStock(r) {
+    if (SHOP.filiale) { var h = hier(r); return h.stock > 0 && (h.stock <= 3 || (h.sizes.all.length > 2 && h.sizes.available.length <= 2)); }
     var n = r.stock != null && r.stock !== '' && isFinite(Number(r.stock)) ? Number(r.stock) : null, s = r.sizes;
     return (n != null && n <= 3) || !!(s && Array.isArray(s.all) && Array.isArray(s.available) && s.all.length > 2 && s.available.length <= 2);
   }
@@ -591,7 +604,7 @@
     if (!Array.isArray(rows) || !rows.length) return '<p>Nichts eingetragen.</p>';
     return '<ol class="trank">' + rows.map(function (r) {
       var id = String(r.artNo || r.name), tag = id === cur.hot ? '<span class="tag">Auf dem Screen</span>' : id === cur.radar ? '<span class="tag tag--gem">Hidden Gem der Woche</span>' : '';
-      var val = kind === 'hot' ? Math.round(num(r.sold)) + '× verkauft' : kind === 'low' ? (r.stock != null ? 'noch ' + Math.round(num(r.stock)) + ' Stk' : '') : (r.since ? 'liegt seit ' + r.since : '');
+      var val = kind === 'hot' ? Math.round(num(r.sold)) + '× verkauft' : kind === 'low' ? (r.stock != null ? 'noch ' + Math.round(num(SHOP.filiale ? hier(r).stock : r.stock)) + ' Stk' : '') : (r.since ? 'liegt seit ' + r.since : '');
       var meta = [r.brand, r.color, r.category].filter(Boolean).join('  ·  ') + (r.note ? '  —  ' + r.note : '');
       return '<li><span class="t-name">' + esc(r.name) + tag + '</span><span class="t-val">' + esc(val) + '</span><span class="t-meta">' + esc(meta) + '</span>' + sizesHTML(r) + whereHTML(r) + '</li>';
     }).join('') + '</ol>';
@@ -644,6 +657,7 @@
     titleCount();
   }
   function resDone(id) {
+    if (SHOP.vorschau) { resv.rows = resv.rows.filter(function (x) { return String(x.id) !== String(id); }); renderRes(); return; }
     fetch(SB_URL + '/rest/v1/rpc/reservierung_erledigt', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ code: live.code, p_id: id }) })
       .then(function (r) { if (!r.ok) throw new Error(); resv.rows = resv.rows.filter(function (x) { return String(x.id) !== String(id); }); renderRes(); })
       .catch(function () { resv.err = true; renderRes(); });
@@ -719,6 +733,36 @@
     $('#resLive').addEventListener('click', function (e) { var b = e.target.closest('[data-done-res]'); if (b) { b.disabled = true; resDone(b.getAttribute('data-done-res')); } });
   }
 
+  // Team-Bereich einer Filiale: was im Schaufenster hängt, Reservierungen, dann Bestand hier und in den anderen Filialen
+  function fensterPanel() {
+    var x = raus();
+    return '<div class="grid2 grid1"><div class="panel"><h2>Jetzt in Ihrem Schaufenster</h2>' + ['hot', 'radar'].map(function (sec) {
+      var it = drin(sec)[0], weg = state.data[SECTIONS[sec].key].filter(function (y) { return x.indexOf(y.id) > -1; }), rest = drin(sec).length > 1;
+      return '<div class="lreq lreq--fenster"><span class="lreq-name">' + esc(it.name) + '<span class="tag' + (sec === 'radar' ? ' tag--gem">Hidden Gem' : '">The Hottest') + '</span></span>' +
+        (rest ? '<button type="button" class="btn" data-raus="' + esc(it.id) + '">Ausverkauft, rausnehmen</button>' : '<span class="lreq-meta">Kein weiteres Teil bereit</span>') +
+        '<span class="lreq-meta">' + esc([it.brand, it.category, 'Gr. ' + it.variants.available.join(', ')].filter(Boolean).join('  ·  ')) + '</span>' +
+        weg.map(function (y) { return '<span class="lreq-meta lreq-weg">' + esc(y.name) + ' ist aus dem Schaufenster genommen. <button type="button" class="lnk" data-rein="' + esc(y.id) + '">Rückgängig</button></span>'; }).join('') + '</div>';
+    }).join('') + '</div></div>';
+  }
+  function renderFiliale(w) {
+    $('#teamView h1').textContent = 'Diese Woche in ' + SHOP.filiale;
+    $('#reqPanel').hidden = false;
+    if (SHOP.tablets === false) { $('#reqLive').hidden = true; $('#reqPanel .row').hidden = true; $('#reqPanel .row').style.display = 'none'; $('#reqPanel .panel > h2').style.margin = '0'; }
+    var best = w.bestseller || [], pen = (w.penner || []).filter(function (r) { return hier(r).stock > 0; }), low = best.concat(pen).filter(lowStock);
+    var cur = { hot: drin('hot')[0].id, radar: drin('radar')[0].id };
+    $('#teamBody').innerHTML = fensterPanel() +
+      '<div class="grid2 grid1"><div class="panel panel--focus"><h2>Fokus der Woche</h2><ol class="focus">' + (w.focus || []).slice(0, 3).map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ol></div></div>' +
+      '<div class="grid2"><div class="panel"><h2>Was läuft · alle Filialen zusammen</h2>' + teamList(best, 'hot', cur) + '</div>' +
+      '<div class="panel"><h2>Was bei uns liegt · bitte zeigen</h2>' + teamList(pen, 'radar', cur) + '</div></div>' +
+      '<div class="grid2 grid1"><div class="panel"><h2>Bei uns fast weg</h2>' + (low.length ? teamList(low, 'low', cur) : '<p>Gerade ist nichts knapp.</p>') + '</div></div>' +
+      '<p class="src">Größen und Bestand gelten für ' + esc(SHOP.filiale) + '. Durchgestrichene Größen sind bei uns nicht da. Stand: ' + esc(w.updated) + '.</p>';
+  }
+  function fensterKlick(e) {
+    var b = e.target.closest('[data-raus],[data-rein]'); if (!b) return;
+    var id = b.getAttribute('data-raus') || b.getAttribute('data-rein'), l = raus().filter(function (x) { return x !== id; });
+    if (b.hasAttribute('data-raus')) l.push(id);
+    store.set('raus', l); renderTeam();
+  }
   function renderTeam() {
     var w = team.data; if (!w) return;
     if (w.anfragenCode) liveStart(w.anfragenCode);
@@ -726,6 +770,7 @@
     $('#tFlag').hidden = !w.demo;
     $('#tDate').textContent = new Date().toLocaleDateString('de-AT', { weekday: 'long', day: 'numeric', month: 'long' });
     $('#teamSub').textContent = 'Auswertung der ' + weekLabel(w.id) + (w.from && w.to ? ' (' + w.from + ' bis ' + w.to + ')' : '');
+    if (SHOP.filiale) { renderFiliale(w); return; }
     var cur = { hot: w.screen && w.screen.hot ? String(w.screen.hot) : '', radar: w.screen && w.screen.radar ? String(w.screen.radar) : '' };
     var focus = Array.isArray(w.focus) ? w.focus : [], low = (w.bestseller || []).concat(w.penner || []).filter(lowStock);
     $('#teamBody').innerHTML =
@@ -736,6 +781,13 @@
       '<p class="src">' + (w.nurVerkaufte ? 'Die Liste kennt nur Größen, die letzte Woche verkauft wurden. Weitere Größen bitte im Regal oder in Advarics prüfen. ' : '') + 'Durchgestrichene Größen sind nicht mehr da. Stand: ' + esc(w.updated || weekLabel(w.id)) + '.</p>';
   }
   function loadTeam() {
+    if (SHOP.vorschau && SHOP.filiale) return getJSON(SHOP.daten).then(function (d) {
+      if (!team.open) return;
+      if (state.source === 'demo') applyData(d, 'file');
+      team.data = d.team; resv.first = false;
+      resv.rows = (d.team.reservierungen || []).map(function (x) { return Object.assign({ gueltig_bis: new Date(Date.now() + x.bis_h * 36e5).toISOString() }, x); });
+      renderTeam(); renderRes(); $('#teamOut').hidden = true;
+    });
     if (!team.key) return Promise.resolve();
     return readTeam(team.key).then(function (d) { team.data = d; if (team.open) renderTeam(); })
       .catch(function () { if (!team.data) { lgMsg('Die Team-Daten ließen sich nicht laden. Bitte später nochmal versuchen.', true); showLogin(); } });
@@ -745,6 +797,7 @@
     if (location.hash !== '#team') { try { location.hash = 'team'; } catch (e) {} }
     clearInterval(team.t); team.t = setInterval(loadTeam, 600000);
     if (team.data) { renderTeam(); loadTeam(); return; }
+    if (SHOP.vorschau && SHOP.filiale) { loadTeam(); return; }
     var kept = store.get('teamkey', null);
     if (kept && S) {
       S.importKey('jwk', kept, EC, true, ['deriveKey']).then(function (k) { team.key = k; return loadTeam(); }, function () { store.set('teamkey', null); showLogin(); });
@@ -756,6 +809,7 @@
   }
   function bindTeam() {
     $('#btnTeam').addEventListener('click', openTeam);
+    $('#teamBody').addEventListener('click', fensterKlick);
     $('#teamBack').addEventListener('click', function () { closeTeam(); setView('home'); });
     $('#teamOut').addEventListener('click', function () { signOut(); showLogin(); });
     $('#login').addEventListener('submit', function (e) {
