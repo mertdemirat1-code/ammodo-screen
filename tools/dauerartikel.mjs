@@ -44,6 +44,11 @@ const ACC = 'accessoires?|acc|\\w*socken?|\\w*struempfe?|\\w*krawatten?|fliegen?
 const accWort = new RegExp('\\b(' + ACC + ')\\b'), accAnfang = new RegExp('^(' + ACC + ')\\b');
 export const istAccessoire = (r) => accWort.test(norm(r.category)) || accAnfang.test(norm(r.name));
 
+// Anzüge kommen nie auf den Screen, auch nicht als Hidden Gem (Entscheidung Mert, 28.12.2026).
+// Einzelteile (Anzughose, Anzug-Sakko, Blazer) bleiben möglich, Jogging- oder Schlafanzüge sind keine Anzüge.
+const anzugWort = /\b(?!(jogging|trainings|sport|freizeit|haus|schlaf|bade|lauf|ski|schnee|regen|schutz)anz)(\w*anzug|\w*anzuege|smokings?)\b(?! ?(hosen?|sakkos?|westen?|gilets?|jacken?|hemd(en)?|schuhe?|guertel|teile?)\b)/;
+export const istAnzug = (r) => anzugWort.test(norm(r.category)) || (anzugWort.exec(norm(r.name)) || { index: -1 }).index === 0;
+
 export function dauerartikel(r, liste) {
   if (!liste || istHose(r)) return 'nein';
   if ((liste.ausnahmen || []).some((a) => norm(a) === norm(r.artNo))) return 'nein';

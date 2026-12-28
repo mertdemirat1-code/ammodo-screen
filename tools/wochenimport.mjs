@@ -22,7 +22,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { webcrypto as c } from 'node:crypto';
-import { dauerartikel, istAccessoire, istHose, pruefeListe } from './dauerartikel.mjs';
+import { dauerartikel, istAccessoire, istAnzug, istHose, pruefeListe } from './dauerartikel.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -314,7 +314,8 @@ const best = bestF.slice(0, 3);
 // Ausverkaufte Serien nie als Hottest: der Kunde soll das Teil anprobieren können.
 const inStock = (r) => (!bestand && map.stock == null) || r.stock == null || (r.stock > 0 && (!r.sizes || r.sizes.available.length > 0));
 const NOT_MATCH = /kids|kinder|\bb\+k\b|home/i;
-const hotL = bestF.filter((r) => inStock(r) && !NOT_MATCH.test(r.brand + ' ' + r.category));
+// Anzüge nie als Hottest oder Hidden Gem. In den Listen für das Team bleiben sie.
+const hotL = bestF.filter((r) => inStock(r) && !istAnzug(r) && !NOT_MATCH.test(r.brand + ' ' + r.category));
 // Vielleicht ein Dauerartikel: nur nehmen, wenn es sonst keinen Läufer gibt.
 const hot = pick(hotL.filter((r) => !nosUnklar(r))) || pick(hotL);
 if (hot && paused(hot)) warnungen.push('Alle Läufer waren in den letzten 6 Wochen schon dran, einer wiederholt sich.');
@@ -332,9 +333,9 @@ if (!slow.length) slow = cand.slice().sort((a, b) => (a.sellThrough || 0) - (b.s
 // Gebundenes Geld: Bestand x EK, ohne EK Bestand x Verkaufspreis. Kinder- und Wohnartikel nicht als Hidden Gem.
 const bound = (r) => (r.stockValue != null ? r.stockValue : (r.stock || 0) * (r.price || 0));
 const pen = slow.filter((r) => !NOT_MATCH.test(r.brand + ' ' + r.category)).sort((a, b) => bound(b) - bound(a));
-const radL = pen.filter(inStock), radFrei = radL.filter((r) => !nosUnklar(r) && !paused(r));
+const radL = pen.filter((r) => inStock(r) && !istAnzug(r)), radFrei = radL.filter((r) => !nosUnklar(r) && !paused(r));
 const radWunsch = optVal('--radar'), rad = radWunsch ? radL.find((r) => rid(r) === radWunsch) : pick(radL.filter((r) => !nosUnklar(r))) || pick(radL);
-if (argv.includes('--radar') && !rad) throw new Error('--radar: "' + (radWunsch || '') + '" ist kein Penner mit Bestand in dieser Liste. Es wurde nichts gespeichert.');
+if (argv.includes('--radar') && !rad) throw new Error('--radar: "' + (radWunsch || '') + '" ist kein Penner mit Bestand in dieser Liste oder ein Anzug. Es wurde nichts gespeichert.');
 if (rad && paused(rad)) warnungen.push('Alle Hidden Gems waren in den letzten 6 Wochen schon dran, eines wiederholt sich.');
 for (const r of [hot, rad]) if (r && nosUnklar(r)) warnungen.push(`${r.brand} ${titleOf(r)} (${rid(r)}) könnte ein Dauerartikel sein. Bitte im Laden klären.`);
 if (!hot || !rad) warnungen.push('Kein passender Artikel für ' + (!hot ? 'The Hottest' : 'Under the Radar') + ' gefunden. Der Screen bleibt auf der alten Woche.');
