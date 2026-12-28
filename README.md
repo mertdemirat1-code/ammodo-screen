@@ -15,6 +15,8 @@ Zeigt jede Woche einen Läufer („The Hottest“) und ein Hidden Gem („Under 
 
 - `index.html`: Aufbau der Seite, `styles.css`: Aussehen, `app.js`: Verhalten
 - `fonts/` und `bilder/`: Schriften (Geist, Newsreader kursiv) und die Struktur-Hintergründe der Markenrichtung „Nebel“. Farben und Abstände stehen als Variablen ganz oben in `styles.css`.
+- `geschaefte.js`: ein Datenblatt je Geschäft (Logo, Währung, Öffnungszeiten, Sprüche). Auswahl über die Adresse, z. B. `/?g=vips#schaufenster`
+- `vorschau-vips.json`: Beispielteile für die Vips-Vorschau, keine echten Daten von Vips
 - `version.json`: aktuelle Version. Tablets und Schaufenster prüfen sie alle 10 Minuten und laden sich neu, wenn niemand davor steht.
 - `sortiment.json`: Ersatz, falls ein Gerät beim allerersten Start die Datenbank nicht erreicht
 - `team-keys.json`, `team.enc.json`, `admin.enc.json`: verschlüsselte Logins und Ersatzdaten
@@ -33,7 +35,7 @@ Produktfotos: Einfarbige Hintergründe rechnet `app.js` (`fotoWeiss`) im Browser
 
 Kurze Beschreibung im Schaufenster: die erste Stelle im Text mit höchstens 80 Zeichen (`hookOf`).
 
-Öffnungszeiten, Feiertage, Telefonnummer und Datenschutz-Link stehen in `app.js` bei `SHOP`.
+Öffnungszeiten, Feiertage, Telefonnummer und Datenschutz-Link stehen in `geschaefte.js`.
 
 ## Wochenimport
 
