@@ -9,6 +9,7 @@
 //   Optional: --filiale Bregenz (nur bei Listen mit mehreren Filialen: Bestand und Größen auf dem Screen kommen aus dieser Filiale, Verkäufe zählen zusammen)
 //   Optional: --bestand liste.xlsx (mehrfach möglich) nimmt den Bestand aus diesen Listen. Ohne Angabe werden Dateien mit
 //        "Hot-Items-Bestand" und "Hidden-Gems-Bestand" im Namen aus dem Ordner des Wochenexports genommen.
+//   Optional: --radar <ID> nimmt für Under the Radar diesen Artikel aus "radarKandidaten" (z. B. weil der erste online nicht sicher zu finden ist)
 //   Optional: --nos "Art.-Nr.,Modell" ergänzt die Dauerartikel-Liste (Never out of Stock)
 //
 // extras.json: { "<ID>": { "name", "farbe", "farbnr", "text", "bild", "passt": [{ "art", "name", "bild" }] } }
@@ -31,7 +32,7 @@ const b64 = (u) => Buffer.from(u).toString('base64'), ub = (x) => new Uint8Array
 
 // ---------- Argumente ----------
 const argv = process.argv.slice(2);
-const VALUE_OPTS = ['--bild', '--name', '--farbe', '--text', '--extras', '--woche', '--nos', '--geschaeft', '--filiale', '--bestand'];
+const VALUE_OPTS = ['--bild', '--name', '--farbe', '--text', '--extras', '--woche', '--nos', '--geschaeft', '--filiale', '--bestand', '--radar'];
 const file = argv.find((a, i) => !a.startsWith('--') && !VALUE_OPTS.includes(argv[i - 1]));
 const optPairs = (name) => argv.flatMap((a, i) => { if (argv[i - 1] !== name) return []; const k = a.indexOf('='); return k > 0 ? [[a.slice(0, k), a.slice(k + 1)]] : []; });
 const optVal = (name) => { const i = argv.indexOf(name); return i > -1 ? argv[i + 1] : ''; };
@@ -331,7 +332,9 @@ if (!slow.length) slow = cand.slice().sort((a, b) => (a.sellThrough || 0) - (b.s
 // Gebundenes Geld: Bestand x EK, ohne EK Bestand x Verkaufspreis. Kinder- und Wohnartikel nicht als Hidden Gem.
 const bound = (r) => (r.stockValue != null ? r.stockValue : (r.stock || 0) * (r.price || 0));
 const pen = slow.filter((r) => !NOT_MATCH.test(r.brand + ' ' + r.category)).sort((a, b) => bound(b) - bound(a));
-const radL = pen.filter(inStock), rad = pick(radL.filter((r) => !nosUnklar(r))) || pick(radL);
+const radL = pen.filter(inStock), radFrei = radL.filter((r) => !nosUnklar(r) && !paused(r));
+const radWunsch = optVal('--radar'), rad = radWunsch ? radL.find((r) => rid(r) === radWunsch) : pick(radL.filter((r) => !nosUnklar(r))) || pick(radL);
+if (argv.includes('--radar') && !rad) throw new Error('--radar: "' + (radWunsch || '') + '" ist kein Penner mit Bestand in dieser Liste. Es wurde nichts gespeichert.');
 if (rad && paused(rad)) warnungen.push('Alle Hidden Gems waren in den letzten 6 Wochen schon dran, eines wiederholt sich.');
 for (const r of [hot, rad]) if (r && nosUnklar(r)) warnungen.push(`${r.brand} ${titleOf(r)} (${rid(r)}) könnte ein Dauerartikel sein. Bitte im Laden klären.`);
 if (!hot || !rad) warnungen.push('Kein passender Artikel für ' + (!hot ? 'The Hottest' : 'Under the Radar') + ' gefunden. Der Screen bleibt auf der alten Woche.');
@@ -366,6 +369,7 @@ if (onlyPick) {
   console.log(JSON.stringify({ woche: weekId, spalten: Object.fromEntries(Object.entries(map).map(([k, v]) => [k, headers[v]])), artikel: list.length, ausgefiltert: skipped, nurVerkaufte: onlySold, bestandAus: listen.map((f) => path.basename(f)), warnungen, dauerartikelAussortiert: nosOut.slice(0, 5).map(pickInfo),
     dauerartikelUnklar: bestF.filter(nosUnklar).slice(0, 10).map(pickInfo),
     laeufer: best.map(pickInfo), penner: penShown.map(pickInfo), screen: { hottest: pickInfo(hot), radar: pickInfo(rad) },
+    radarKandidaten: radFrei.slice(0, 8).map(pickInfo),
     passtKandidaten: { [hot ? rid(hot) : '-']: matchCands(hot), [rad ? rid(rad) : '-']: matchCands(rad) } }, null, 2));
   process.exit(0);
 }
