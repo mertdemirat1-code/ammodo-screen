@@ -1,40 +1,43 @@
--- Ammodo: Jedes Geschäft sieht nur seine eigenen Reservierungen, Wartelisten und Scans.
+-- Ammodo: Jedes Geschäft sieht nur seine eigenen Reservierungen, Wartelisten, Anprobe-Anfragen und Scans,
+-- und ein Schreibcode kann nur die Wochendaten seines eigenen Geschäfts ändern.
 -- Einmal im Supabase SQL Editor ausführen. Enthält keine Codes. Mehrfach ausführen schadet nicht.
 -- Klappt ein Schritt nicht, wird gar nichts geändert (alles in einem Paket: begin ... commit).
 --
 -- Der bisherige Code gehört weiter zu Sagmeister, an den Geräten dort ändert sich nichts.
--- Neues Geschäft freischalten (zeigt den neuen Lesecode genau einmal):
---   select privat.neuer_lesecode('vips');
+-- Neues Geschäft freischalten (zeigt den neuen Code genau einmal, den Lesecode für die Kassa, den Schreibcode für den Import):
+--   select privat.neuer_code('vips', 'lesen');
+--   select privat.neuer_code('vips', 'schreiben');
 
 begin;
 
--- 1. Welcher Lesecode gehört zu welchem Geschäft. Gespeichert wird nur ein Fingerabdruck, nie der Code selbst.
+-- 1. Welcher Code gehört zu welchem Geschäft. Gespeichert wird nur ein Fingerabdruck, nie der Code selbst.
 create table if not exists privat.geschaeft_codes (
   code_hash  text primary key,
   store      text not null check (store ~ '^[a-z0-9-]{1,40}$'),
+  zweck      text not null check (zweck in ('lesen', 'schreiben')),
   created_at timestamptz not null default now()
 );
 alter table privat.geschaeft_codes enable row level security;
 revoke all on privat.geschaeft_codes from public, anon, authenticated;
 
-create or replace function privat.neuer_lesecode(p_store text) returns text
+create or replace function privat.neuer_code(p_store text, p_zweck text) returns text
 language plpgsql set search_path = public as $$
 declare neu text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
 begin
   if p_store = 'sagmeister' then raise exception 'Sagmeister hat schon einen Code'; end if;
-  insert into privat.geschaeft_codes (code_hash, store) values (encode(sha256(convert_to(neu, 'UTF8')), 'hex'), p_store);
+  insert into privat.geschaeft_codes (code_hash, store, zweck) values (encode(sha256(convert_to(neu, 'UTF8')), 'hex'), p_store, p_zweck);
   return neu;
 end $$;
-revoke all on function privat.neuer_lesecode(text) from public, anon, authenticated;
+revoke all on function privat.neuer_code(text, text) from public, anon, authenticated;
 
--- Geschäft zu einem Code, leer bei falschem Code
+-- Geschäft zu einem Lesecode, leer bei falschem Code
 create or replace function public.ammodo_store(code text) returns text
 language plpgsql stable security definer set search_path = public as $$
 declare s text;
 begin
   if code is null or length(code) < 16 then return null; end if;
-  select g.store into s from privat.geschaeft_codes g where g.code_hash = encode(sha256(convert_to(code, 'UTF8')), 'hex');
-  if s is null and public.ammodo_code_ok(code) then s := 'sagmeister'; end if;
+  select g.store into s from privat.geschaeft_codes g where g.code_hash = encode(sha256(convert_to(code, 'UTF8')), 'hex') and g.zweck = 'lesen';
+  if s is null and exists (select 1 from privat.einstellungen e where e.schluessel = 'lesecode' and e.wert = code) then s := 'sagmeister'; end if;
   return s;
 end $$;
 revoke all on function public.ammodo_store(text) from public, anon, authenticated;
@@ -105,7 +108,7 @@ grant execute on function public.reservierungen_offen(text), public.reservierung
 create or replace function public.reservierung_geschaeft_pruefen() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if new.store <> 'sagmeister' and not exists (select 1 from privat.geschaeft_codes g where g.store = new.store) then
+  if new.store <> 'sagmeister' and not exists (select 1 from privat.geschaeft_codes g where g.store = new.store and g.zweck = 'lesen') then
     raise exception 'unbekanntes Geschäft';
   end if;
   return new;
@@ -114,6 +117,39 @@ revoke all on function public.reservierung_geschaeft_pruefen() from public, anon
 drop trigger if exists reservierung_geschaeft_pruefen on public.reservierungen;
 create trigger reservierung_geschaeft_pruefen before insert on public.reservierungen
   for each row execute function public.reservierung_geschaeft_pruefen();
+
+-- 4. Anprobe-Anfragen der Tablets: nur das eigene Geschäft
+create or replace function public.anfragen_offen(code text)
+returns table (id bigint, created_at timestamptz, item_id text, item_name text, section text, geraet text)
+language sql security definer set search_path = public, privat as $$
+  select a.id, a.created_at, a.item_id, a.item_name, a.section, a.geraet
+  from public.anfragen a
+  where a.store = public.ammodo_store(code)
+    and a.erledigt_at is null and a.created_at > now() - interval '12 hours'
+  order by a.created_at;
+$$;
+
+create or replace function public.anfrage_erledigt(code text, p_id bigint)
+returns void language plpgsql security definer set search_path = public, privat as $$
+declare s text := public.ammodo_store(code);
+begin
+  if s is null then raise exception 'falscher Code'; end if;
+  update public.anfragen set erledigt_at = now() where id = p_id and store = s;
+end $$;
+
+-- 5. Wochendaten: Ein Schreibcode gilt nur für sein Geschäft
+create or replace function public.daten_speichern(code text, p_store text, p_art text, p_inhalt jsonb)
+returns void language plpgsql security definer set search_path = public, privat as $$
+declare s text;
+begin
+  select g.store into s from privat.geschaeft_codes g where g.zweck = 'schreiben' and g.code_hash = encode(sha256(convert_to(code, 'UTF8')), 'hex');
+  if s is null and exists (select 1 from privat.einstellungen e where e.schluessel = 'schreibcode' and e.wert = code) then s := 'sagmeister'; end if;
+  if s is null then raise exception 'falscher Code'; end if;
+  if p_store is distinct from s then raise exception 'Code gehört zu einem anderen Geschäft'; end if;
+  if p_art not in ('screen', 'team', 'admin') then raise exception 'unbekannte Art'; end if;
+  insert into public.ammodo_daten (store, art, inhalt, updated_at) values (p_store, p_art, p_inhalt, now())
+  on conflict (store, art) do update set inhalt = excluded.inhalt, updated_at = now();
+end $$;
 
 commit;
 
