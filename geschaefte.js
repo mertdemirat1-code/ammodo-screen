@@ -1,7 +1,7 @@
 /* Ein Datenblatt je Geschäft. Welches gilt, steht in der Adresse: ohne Angabe Sagmeister, mit ?g=vips Vips.
    Nichts Geheimes hier eintragen, die Datei ist öffentlich.
    vorschau: true  -> nur Beispielteile aus "daten", nichts wird gelesen oder gesendet, kein Team-Bereich.
-   logo            -> null: das Logo aus index.html bleibt, sonst Text als Platzhalter.
+   logo            -> null: das Logo aus index.html bleibt, sonst ein SVG ohne Hintergrund; name = Name dazu für Vorleseprogramme.
    hours           -> Minuten seit Mitternacht [auf, letzter Termin], letzter Termin 30 Minuten vor Ladenschluss.
                       null = noch unbekannt: kein Termin-Knopf und nie der Spruch „geschlossen“. */
 window.AMMODO_GESCHAEFTE = {
@@ -17,7 +17,9 @@ window.AMMODO_GESCHAEFTE = {
     spruchRadar: 'Das trägt in Vorarlberg<br>noch fast keiner.'
   },
   vips: {
-    logo: 'Vips', daten: 'vorschau-vips.json', vorschau: true,
+    name: 'Vips Mens Fashion',
+    // Nachgezeichnet nach einem Bildschirmfoto (28.12.2026), bis die Originaldatei da ist
+    logo: '<svg viewBox="48.7 235.8 196.1 51.7" aria-hidden="true"><path d="M48.8 235.8H58.6L80 277.3L101.8 235.8H110.9L84 287.5H76.3ZM119.9 235.8H129V287.5H119.9ZM148.7 235.8H194.3A7 7 0 0 1 201.3 242.8V259.3A8 8 0 0 1 193.3 267.3H157.2V287.5H148.7ZM157.2 242.2V260H190.2A3 3 0 0 0 193.2 257V245.2A3 3 0 0 0 190.2 242.2Z"/><path opacity=".55" d="M201.3 235.8H237.8A7 7 0 0 1 244.8 242.8V250H237.2V242.3H201.3ZM201.3 257.7H237.8A7 7 0 0 1 244.8 264.7V279.5A8 8 0 0 1 236.8 287.5H199.2A8 8 0 0 1 191.2 279.5V272.5H199.2V280.3H237.2V264.8H201.3Z"/></svg>', daten: 'vorschau-vips.json', vorschau: true,
     sprache: 'de-CH', waehrung: 'CHF',
     // Telefon, Datenschutz, Öffnungszeiten und Feiertage kommen von Vips.
     tel: '', privacy: '', hours: null, special: {}, feiertage: [], nachOstern: [],

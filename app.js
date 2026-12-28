@@ -820,7 +820,7 @@
 
   /* ---- Schaufenster ---- */
   if (SHOP.logo) {
-    var haus = $('.duo .haus'); haus.className = 'haus haus--text'; haus.textContent = SHOP.logo; haus.removeAttribute('role'); haus.removeAttribute('aria-label');
+    var haus = $('.duo .haus'); haus.className = 'haus haus--' + GID; haus.innerHTML = SHOP.logo; haus.setAttribute('aria-label', SHOP.name);
   }
   var LOGO = $('.mark').innerHTML, DUO = $('.duo').outerHTML;
   var win = { on: false, i: 0, t: null, taps: [] };

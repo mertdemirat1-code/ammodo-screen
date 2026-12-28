@@ -37,11 +37,12 @@ em { font-family: var(--akzent); font-style: italic; font-weight: 400; letter-sp
 /* Zusammenarbeit: Logo des Geschäfts × Ammodo. Großes S so hoch wie die Ammodo-Blöcke, beide Schriftzüge auf einer Grundlinie. */
 .haus { display: inline-flex; flex: none; }
 .haus svg { display: block; height: 1.54em; width: auto; aspect-ratio: 637.5 / 200.5; fill: currentColor; }
-/* Platzhalter, solange das Logo eines Geschäfts fehlt: Name als Schrift */
-.haus--text { font-size: 1.75em; line-height: .8; font-weight: 500; letter-spacing: -.02em; }
 .duo { display: inline-flex; align-items: flex-start; flex: none; }
 .duo .mark { margin-top: .3em; }
 .duo .mal { width: .5em; height: .5em; margin: .5em .75em 0; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linecap: round; opacity: .7; }
+/* Vips: so hoch wie die Ammodo-Blöcke und auf gleicher Linie */
+.haus--vips { margin-top: .3em; }
+.haus--vips svg { height: 1em; aspect-ratio: 196.1 / 51.7; }
 .bar .duo { font-size: 1.1rem; }
 
 /* Etikett */
