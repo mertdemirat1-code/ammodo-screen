@@ -46,6 +46,8 @@ node tools/wochenimport.mjs export.xlsx --extras extras.json   # speichern
 node tools/wochenimport.mjs --nachtragen --extras extras.json  # Bild, Name oder Text der laufenden Woche ändern, ohne Excel
 ```
 
+Alle drei Anhänge der Montagsmail in denselben Ordner legen: Aus dem Wochenexport kommen nur die Verkäufe (sein „End Best. Me.“ zählt die Tagesendbestände zusammen), der echte Bestand kommt aus „Hot-Items-Bestand“ und „Hidden-Gems-Bestand“. Fehlen beide, bricht der Import ab. Auf dem Screen zählt nur der Bestand von Bregenz (BR).
+
 Dauerartikel ändern (Aufbau steht in `tools/dauerartikel.mjs`, die lesbare Liste nie hochladen):
 
 ```

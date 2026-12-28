@@ -7,6 +7,8 @@
 //   Einzeln geht auch: --bild ID=URL  --name ID=Name  --farbe ID=Name  --text ID=Text
 //   Optional: --woche 2026-W51 (sonst die letzte abgeschlossene Woche)
 //   Optional: --filiale Bregenz (nur bei Listen mit mehreren Filialen: Bestand und Größen auf dem Screen kommen aus dieser Filiale, Verkäufe zählen zusammen)
+//   Optional: --bestand liste.xlsx (mehrfach möglich) nimmt den Bestand aus diesen Listen. Ohne Angabe werden Dateien mit
+//        "Hot-Items-Bestand" und "Hidden-Gems-Bestand" im Namen aus dem Ordner des Wochenexports genommen.
 //   Optional: --nos "Art.-Nr.,Modell" ergänzt die Dauerartikel-Liste (Never out of Stock)
 //
 // extras.json: { "<ID>": { "name", "farbe", "farbnr", "text", "bild", "passt": [{ "art", "name", "bild" }] } }
@@ -29,7 +31,7 @@ const b64 = (u) => Buffer.from(u).toString('base64'), ub = (x) => new Uint8Array
 
 // ---------- Argumente ----------
 const argv = process.argv.slice(2);
-const VALUE_OPTS = ['--bild', '--name', '--farbe', '--text', '--extras', '--woche', '--nos', '--geschaeft', '--filiale'];
+const VALUE_OPTS = ['--bild', '--name', '--farbe', '--text', '--extras', '--woche', '--nos', '--geschaeft', '--filiale', '--bestand'];
 const file = argv.find((a, i) => !a.startsWith('--') && !VALUE_OPTS.includes(argv[i - 1]));
 const optPairs = (name) => argv.flatMap((a, i) => { if (argv[i - 1] !== name) return []; const k = a.indexOf('='); return k > 0 ? [[a.slice(0, k), a.slice(k + 1)]] : []; });
 const optVal = (name) => { const i = argv.indexOf(name); return i > -1 ? argv[i + 1] : ''; };
@@ -83,6 +85,39 @@ const EXCLUDE = /gutschein|(^|[^a-zäöüß])ma(ss|ß)(?![a-zäöüß])|(^|[^a-z
 const prettyCat = (s) => String(s || '').replace(/\bKA\b/, 'Kurzarm').replace(/\bLA\b/, 'Langarm').trim();
 const rid = (r) => String(r.artNo || r.name);
 
+// ---------- Bestandslisten ----------
+// Im Wochenexport ist "End Best. Me." die Summe der Tagesendbestände (Mo-Sa), nicht der Lagerstand.
+// Den echten Bestand liefern zwei eigene Listen mit einer Spalte je Filiale ("Bestand BR", "Bestand FK", ...).
+function bestandsDateien() {
+  const angegeben = argv.filter((a, i) => argv[i - 1] === '--bestand');
+  if (angegeben.length) return angegeben;
+  const dir = path.dirname(path.resolve(file)), neu = {};
+  // Je Liste nur die neueste Datei: der Name endet auf das Datum.
+  for (const f of fs.readdirSync(dir).sort()) { const m = /(hot-items|hidden-gems)-bestand.*\.(xlsx?|csv)$/i.exec(f); if (m) neu[m[1].toLowerCase()] = path.join(dir, f); }
+  return Object.values(neu);
+}
+function leseBestand(dateien) {
+  const XLSX = require('xlsx'), out = [];
+  for (const f of dateien) {
+    const wb = XLSX.readFile(f, { cellDates: true });
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+    const hi = rows.slice(0, 15).findIndex((r) => r.some((x) => normH(x) === 'art nr'));
+    if (hi < 0) throw new Error('Bestandsliste nicht erkannt: ' + path.basename(f) + '. Es wurde nichts gespeichert.');
+    const headers = rows[hi].map((x) => String(x).trim()), m = guessMap(headers);
+    const fil = headers.flatMap((h, i) => { const x = /^bestand (.+)$/i.exec(h); return x && normH(x[1]) !== 'gesamt' ? [[x[1].trim(), i]] : []; });
+    if (!fil.length || m.size == null || m.color == null) throw new Error('In der Bestandsliste ' + path.basename(f) + ' fehlen Spalten (Größe, Farbe oder Bestand je Filiale). Es wurde nichts gespeichert.');
+    const c = (r, k) => (m[k] == null ? '' : r[m[k]]);
+    for (const r of rows.slice(hi + 1)) {
+      const art = String(c(r, 'art')).trim(); if (!art) continue;
+      out.push({ art, brand: String(c(r, 'brand')).trim(), color: String(c(r, 'color')).trim(), size: String(c(r, 'size')).trim().replace(/^-$/, ''), cat: String(c(r, 'category')).trim(),
+        vk: toNum(c(r, 'vk')), inDate: echtesDatum(c(r, 'inDate')), lastSale: echtesDatum(c(r, 'lastSale')), je: fil.map(([st, i]) => [st, toNum(r[i]) || 0]) });
+    }
+  }
+  return out;
+}
+// Advarics schreibt 01.01.1900, wenn es kein Datum gibt.
+const echtesDatum = (v) => { const d = toDate(v); return d != null && d > Date.UTC(2000, 0, 1) ? d : null; };
+
 // ---------- Datei lesen und rechnen ----------
 function readExport() {
   const XLSX = require('xlsx');
@@ -94,12 +129,13 @@ function readExport() {
   const allAl = FIELDS.flatMap(([, al]) => al.map(normH));
   let hi = 0, bestN = 0;
   rows.slice(0, 15).forEach((r, i) => { const n = r.filter((x) => { const h = normH(x); return h && allAl.some((a) => h === a || (a.length >= 5 && h.includes(a))); }).length; if (n > bestN) { bestN = n; hi = i; } });
+  const kopf = rows.slice(0, hi).flat().join(' '), zr = /Von (\d{1,2}\.\d{1,2}\.\d{4}) Bis (\d{1,2}\.\d{1,2}\.\d{4})/.exec(kopf), mehrereTage = !!zr && zr[1] !== zr[2];
   const headers = rows[hi].map((x, i) => String(x).trim() || 'Spalte ' + (i + 1));
   const map = guessMap(headers);
   rows = rows.slice(hi + 1);
   if (map.art == null && map.name == null) throw new Error('Spalte für Artikel nicht erkannt: ' + headers.join(' | '));
   if (map.sold == null) throw new Error('Spalte für verkaufte Menge nicht erkannt: ' + headers.join(' | '));
-  return { rows, headers, map, weitere };
+  return { rows, headers, map, weitere, mehrereTage };
 }
 const istAquarium = (st) => /aquarium/i.test(st);
 // Stehen mehrere Filialen in der Liste, zählen für den Screen nur Bestand und Größen der eigenen.
@@ -108,7 +144,9 @@ function eigeneFiliale({ rows, map }) {
   if (map.store == null) return null;
   const alle = [...new Set(rows.map((r) => String(r[map.store]).trim()).filter((st) => st && !istAquarium(st)))];
   if (alle.length < 2) return null;
-  const wunsch = normH(optVal('--filiale') || 'Bregenz'), eigene = alle.filter((st) => (' ' + normH(st) + ' ').includes(' ' + wunsch + ' '));
+  // Advarics kürzt die Filialen ab.
+  const KURZ = { br: 'bregenz', fk: 'feldkirch' }, lang = (x) => KURZ[normH(x)] || normH(x);
+  const wunsch = lang(optVal('--filiale') || 'Bregenz'), eigene = alle.filter((st) => (' ' + lang(st) + ' ').includes(' ' + wunsch + ' '));
   if (!eigene.length) throw new Error('Die Liste enthält mehrere Filialen (' + alle.slice(0, 10).join(', ') + '), aber keine passt zu "' + (optVal('--filiale') || 'Bregenz') + '". Es wurde nichts gespeichert. Bitte klären, welche Filiale zum Screen gehört.');
   return { alle, eigene };
 }
@@ -123,7 +161,7 @@ function colourView(col, hasStock, zaehlt) {
   Object.values(filialen).forEach((l) => l.sort(sizeSort));
   return { sizes: all.length && hasStock ? { all, available: all.filter((s) => (sz[s] || 0) > 0) } : null, filialen };
 }
-function compute({ rows, map }, ws, we, fil) {
+function compute({ rows, map }, ws, we, fil, bestand) {
   const zaehlt = (st) => !fil || fil.eigene.includes(st), summe = (e) => Math.round(e.reduce((s, [, x]) => s + x, 0));
   const cell = (r, f) => (map[f] == null ? '' : r[map[f]]);
   const arts = {}, order = [];
@@ -142,15 +180,27 @@ function compute({ rows, map }, ws, we, fil) {
     rawSold += Math.max(0, sold);
     if (inWeek) { a.sold += sold; col.sold += sold; a.revenue += toNum(cell(r, 'revenue')) || 0; weekSold += Math.max(0, sold); }
     let size = map.size != null ? String(cell(r, 'size')).trim() : ''; if (size === '-') size = ''; if (size) col.sizes[size] = 1;
-    if (map.stock != null) { const sv = toNum(cell(r, 'stock')); if (sv != null) col.stockBy[st + '|' + size] = sv; }
+    if (bestand) col.stockBy[st + '|' + size] = 0; else if (map.stock != null) { const sv = toNum(cell(r, 'stock')); if (sv != null) col.stockBy[st + '|' + size] = sv; }
     const ek = toNum(cell(r, 'ek')); if (ek > 0) a.ek = ek;
     const vk = toNum(cell(r, 'vk')); if (vk > 0) a.vk = vk;
-    const ind = toDate(cell(r, 'inDate')); if (ind != null && (a.inDate == null || ind > a.inDate)) a.inDate = ind;
-    const ls = toDate(cell(r, 'lastSale')); if (ls != null && (a.lastSale == null || ls > a.lastSale)) a.lastSale = ls;
+    const ind = echtesDatum(cell(r, 'inDate')); if (ind != null && (a.inDate == null || ind > a.inDate)) a.inDate = ind;
+    const ls = echtesDatum(cell(r, 'lastSale')); if (ls != null && (a.lastSale == null || ls > a.lastSale)) a.lastSale = ls;
   }
   if (rawSold > 0 && weekSold === 0) throw new Error('In der Woche ' + fmtD(ws) + ' bis ' + fmtD(we) + ' steht kein einziger Verkauf in der Datei. Falsche Woche exportiert? Sonst --woche angeben.');
+  for (const b of bestand || []) {
+    if (EXCLUDE.test(b.cat) || /musterteil/i.test(b.art) || /^sagmeister$/i.test(b.brand)) continue;
+    const key = b.brand + '|' + b.art, cat = prettyCat(b.cat);
+    let a = arts[key];
+    if (!a) { a = arts[key] = { artNo: b.art, name: cat || b.art, brand: b.brand, category: cat, sold: 0, revenue: 0, cols: {}, ek: null, vk: null, inDate: null, lastSale: null }; order.push(key); }
+    const col = (a.cols[b.color] = a.cols[b.color] || { sold: 0, stockBy: {}, sizes: {} });
+    if (b.size) col.sizes[b.size] = 1;
+    for (const [st, n] of b.je) col.stockBy[st + '|' + b.size] = n;
+    if (b.vk > 0 && !a.vk) a.vk = b.vk;
+    if (b.inDate != null && (a.inDate == null || b.inDate > a.inDate)) a.inDate = b.inDate;
+    if (b.lastSale != null && (a.lastSale == null || b.lastSale > a.lastSale)) a.lastSale = b.lastSale;
+  }
   const list = order.map((k) => {
-    const a = arts[k], hasStock = map.stock != null;
+    const a = arts[k], hasStock = !!bestand || map.stock != null;
     const cols = Object.entries(a.cols).map(([farbe, c]) => { const e = Object.entries(c.stockBy); return { farbe, sold: Math.round(c.sold), stock: e.length ? summe(e.filter(([k]) => zaehlt(k.split('|')[0]))) : null, gesamt: summe(e), ...colourView(c, hasStock, zaehlt) }; });
     // Hauptfarbe: am meisten verkauft, aber nur wenn sie noch da ist
     cols.sort((x, y) => (y.stock > 0) - (x.stock > 0) || y.sold - x.sold || (y.stock || 0) - (x.stock || 0));
@@ -162,7 +212,7 @@ function compute({ rows, map }, ws, we, fil) {
     if (stock != null && a.ek) row.stockValue = Math.round(stock * a.ek);
     if (stock != null && a.sold + stock > 0) row.sellThrough = Math.round((a.sold / (a.sold + stock)) * 100) / 100;
     if (a.inDate != null) { row.since = fmtD(a.inDate); row._in = a.inDate; }
-    if (a.lastSale != null) row.lastSale = fmtD(a.lastSale);
+    if (a.lastSale != null) { row.lastSale = fmtD(a.lastSale); row._ls = a.lastSale; }
     row._rev = a.revenue;
     return row;
   });
@@ -225,12 +275,16 @@ const colourName = (r) => exOf(r).farbe || (/\d/.test(r.color || '') ? '' : r.co
 if (patchOnly) { await patchWeek(); process.exit(0); }
 
 const exp = readExport(), { map, headers } = exp;
-const fil = eigeneFiliale(exp), { list, skipped, fullStock } = compute(exp, ws, we, fil), onlySold = !fullStock;
+const listen = bestandsDateien();
+if (!listen.length && exp.mehrereTage && map.stock != null) throw new Error('Die Bestandslisten fehlen. Im Wochenexport ist der Bestand über mehrere Tage zusammengezählt und nicht der echte Lagerstand. Bitte alle Anhänge der Mail (Hot-Items-Bestand und Hidden-Gems-Bestand) in denselben Ordner wie den Wochenexport legen. Es wurde nichts gespeichert.');
+const bestand = listen.length ? leseBestand(listen) : null;
+const fil = eigeneFiliale(exp), { list, skipped, fullStock } = compute(exp, ws, we, fil, bestand), onlySold = !fullStock;
 // Legt das gespeicherte Bild eine bestimmte Farbe fest (extras.farbnr), gelten deren Größen.
 list.forEach((r) => { const n = exOf(r).farbnr, c = n && r._cols.find((x) => String(x.farbe) === String(n)); if (c) setColour(r, c); });
 
 const warnungen = [];
 if (fil) warnungen.push('Die Liste enthält mehrere Filialen: ' + fil.alle.join(', ') + '. Verkäufe zählen zusammen, Bestand und Größen auf dem Screen nur aus ' + fil.eigene.join(', ') + '.');
+if (bestand && !(listen.some((f) => /hot-items/i.test(f)) && listen.some((f) => /hidden-gems/i.test(f)))) warnungen.push('Es ist nur eine der zwei Bestandslisten da (' + listen.map((f) => path.basename(f)).join(', ') + '). Größen und Penner können unvollständig sein.');
 if (exp.weitere.length) warnungen.push('Die Datei hat weitere Tabellenblätter (' + exp.weitere.join(', ') + '). Gelesen wurde nur das erste.');
 // Never-out-of-Stock: Dauerartikel nie auf den Screen. Artikelnummern liegen verschlüsselt in old.nos,
 // die Liste des Geschäfts (Marke, Modell, Farbe) in nos.enc.json, siehe tools/dauerartikel.mjs. Dazu gilt: ab 50 Stück Bestand wie ein Dauerartikel behandeln. Hosen sind immer ausgenommen.
@@ -242,7 +296,7 @@ try { nosListe = pruefeListe(await decryptBlob(JSON.parse(fs.readFileSync(path.j
 catch (e) { warnungen.push('Die Liste der Dauerartikel konnte nicht gelesen werden (' + e.message + '). Bitte prüfen, ob ein Dauerartikel auf dem Screen steht.'); }
 // Der gespeicherte Farbname hilft, wenn im Export nur eine Farbnummer steht.
 const nosStatus = (r) => dauerartikel({ ...r, color: [r.color, exOf(r).farbe].filter(Boolean).join(' ') }, nosListe);
-const isNos = (r) => !istHose(r) && (nosStatus(r) === 'ja' || (r.stock != null && r._gesamt >= 50) || nos.some((n) => { const k = nk(n); return k && (nk(r.artNo) === k || nk(r.brand + r.artNo).includes(k) || nk(r.artNo).startsWith(k)); }));
+const isNos = (r) => !istHose(r) && (nosStatus(r) === 'ja' || /\bnos\b/i.test(r.artNo) || (r.stock != null && r._gesamt >= 50) || nos.some((n) => { const k = nk(n); return k && (nk(r.artNo) === k || nk(r.brand + r.artNo).includes(k) || nk(r.artNo).startsWith(k)); }));
 const nosUnklar = (r) => !isNos(r) && nosStatus(r) === 'unklar';
 const hist = (old.history || []).filter((h) => h && h.week !== weekId);
 const lastShown = (id) => Math.min(...hist.filter((h) => [h.hot, h.radar].some((x) => x && String(x.id) === id)).map((h) => wkDiff(weekId, h.week)).filter((d) => d > 0), Infinity);
@@ -257,7 +311,7 @@ if (!bestAll.length) throw new Error('In der Liste steht kein einziger Verkauf m
 const nosOut = bestAll.filter(isNos), bestF = bestAll.filter((r) => !isNos(r) && !istAccessoire(r));
 const best = bestF.slice(0, 3);
 // Ausverkaufte Serien nie als Hottest: der Kunde soll das Teil anprobieren können.
-const inStock = (r) => map.stock == null || r.stock == null || (r.stock > 0 && (!r.sizes || r.sizes.available.length > 0));
+const inStock = (r) => (!bestand && map.stock == null) || r.stock == null || (r.stock > 0 && (!r.sizes || r.sizes.available.length > 0));
 const NOT_MATCH = /kids|kinder|\bb\+k\b|home/i;
 const hotL = bestF.filter((r) => inStock(r) && !NOT_MATCH.test(r.brand + ' ' + r.category));
 // Vielleicht ein Dauerartikel: nur nehmen, wenn es sonst keinen Läufer gibt.
@@ -270,13 +324,14 @@ if (unklarVor.length) warnungen.push('Übersprungen, weil es Dauerartikel sein k
 // Penner: Bestand da, kaum verkauft, nicht neu eingetroffen. Enthält die Datei nur verkaufte Artikel,
 // sind das die langsamsten Teile mit dem meisten Bestand.
 const bestIds = [...best, hot].filter(Boolean).map(rid), fresh = we - 14 * 864e5;
-const cand = list.filter((r) => r.stock > 0 && !bestIds.includes(rid(r)) && !isNos(r) && !(r._in != null && r._in > fresh) && (fullStock || r._rev > 0));
-let slow = cand.filter((r) => r.sold <= 1);
+const cand = list.filter((r) => r.stock > 0 && !bestIds.includes(rid(r)) && !isNos(r) && !(r._in != null && r._in > fresh) && (fullStock || bestand || r._rev > 0));
+// Mit Bestandslisten sind auch die nicht verkauften Teile bekannt: Penner = seit 8 Wochen in keiner Filiale verkauft.
+let slow = bestand ? cand.filter((r) => r.sold <= 0 && !(r._ls > we - 56 * 864e5)) : cand.filter((r) => r.sold <= 1);
 if (!slow.length) slow = cand.slice().sort((a, b) => (a.sellThrough || 0) - (b.sellThrough || 0)).slice(0, 10);
 // Gebundenes Geld: Bestand x EK, ohne EK Bestand x Verkaufspreis. Kinder- und Wohnartikel nicht als Hidden Gem.
 const bound = (r) => (r.stockValue != null ? r.stockValue : (r.stock || 0) * (r.price || 0));
 const pen = slow.filter((r) => !NOT_MATCH.test(r.brand + ' ' + r.category)).sort((a, b) => bound(b) - bound(a));
-const rad = pick(pen.filter(inStock));
+const radL = pen.filter(inStock), rad = pick(radL.filter((r) => !nosUnklar(r))) || pick(radL);
 if (rad && paused(rad)) warnungen.push('Alle Hidden Gems waren in den letzten 6 Wochen schon dran, eines wiederholt sich.');
 for (const r of [hot, rad]) if (r && nosUnklar(r)) warnungen.push(`${r.brand} ${titleOf(r)} (${rid(r)}) könnte ein Dauerartikel sein. Bitte im Laden klären.`);
 if (!hot || !rad) warnungen.push('Kein passender Artikel für ' + (!hot ? 'The Hottest' : 'Under the Radar') + ' gefunden. Der Screen bleibt auf der alten Woche.');
@@ -304,11 +359,11 @@ function matchCands(main) {
     .filter((r) => { const g = groupOf(r); per[g] = (per[g] || 0) + 1; return per[g] <= 3; }).slice(0, 10)
     .map((r) => ({ id: rid(r), brand: r.brand, warengruppe: r.category, farbe: r.color, price: r.price, stock: r.stock }));
 }
-const pickInfo = (r) => r && { id: rid(r), name: titleOf(r),  brand: r.brand, category: r.category, color: r.color, price: r.price, sold: r.sold, stock: r.stock, groessen: r.sizes ? r.sizes.available : [],
+const pickInfo = (r) => r && { id: rid(r), name: titleOf(r),  brand: r.brand, category: r.category, color: r.color, price: r.price, sold: r.sold, stock: r.stock, letzterVerkauf: r.lastSale || '', groessen: r.sizes ? r.sizes.available : [],
   ...(r._cols && r._cols.length > 1 ? { farben: r._cols.map((c) => ({ farbe: c.farbe, sold: c.sold, stock: c.stock })) } : {}),
   gespeichert: ['name', 'farbe', 'text', 'bild', 'passt'].filter((k) => { const v = exOf(r)[k]; return Array.isArray(v) ? v.length : v; }) };
 if (onlyPick) {
-  console.log(JSON.stringify({ woche: weekId, spalten: Object.fromEntries(Object.entries(map).map(([k, v]) => [k, headers[v]])), artikel: list.length, ausgefiltert: skipped, nurVerkaufte: onlySold, warnungen, dauerartikelAussortiert: nosOut.slice(0, 5).map(pickInfo),
+  console.log(JSON.stringify({ woche: weekId, spalten: Object.fromEntries(Object.entries(map).map(([k, v]) => [k, headers[v]])), artikel: list.length, ausgefiltert: skipped, nurVerkaufte: onlySold, bestandAus: listen.map((f) => path.basename(f)), warnungen, dauerartikelAussortiert: nosOut.slice(0, 5).map(pickInfo),
     dauerartikelUnklar: bestF.filter(nosUnklar).slice(0, 10).map(pickInfo),
     laeufer: best.map(pickInfo), penner: penShown.map(pickInfo), screen: { hottest: pickInfo(hot), radar: pickInfo(rad) },
     passtKandidaten: { [hot ? rid(hot) : '-']: matchCands(hot), [rad ? rid(rad) : '-']: matchCands(rad) } }, null, 2));
@@ -329,7 +384,7 @@ if (hot && focus.length < 3) focus.push(`${label(hot)} läuft am besten, Größe
 const total = list.reduce((s, r) => s + r.sold, 0);
 const w = { id: weekId, from: fmtD(ws), to: fmtD(ws + 5 * 864e5), store: 'Sagmeister der Mann', demo: false, source: 'Advarics-Wochenexport ' + path.basename(file), updated: fmtD(todayUTC()),
   nurVerkaufte: onlySold, bestseller: bestShown, penner: penShown, focus: focus.slice(0, 3), actions: actions.slice(0, 3),
-  fazit: `Automatisch aus dem Export berechnet: ${list.length} Artikel, ${total} Stück verkauft in der ${weekLabel(weekId)}.` + (hot ? ` Bester Läufer: ${label(hot)} mit ${hot.sold} Stück.` : '') + (onlySold ? ' Hinweis: Der Export enthält nur verkaufte Artikel, die Penner sind daher die langsamsten verkauften Teile.' : '') };
+  fazit: `Automatisch aus dem Export berechnet: ${list.filter((r) => r.sold > 0).length} verkaufte Artikel, ${total} Stück verkauft in der ${weekLabel(weekId)}.` + (hot ? ` Bester Läufer: ${label(hot)} mit ${hot.sold} Stück.` : '') + (onlySold && !bestand ? ' Hinweis: Der Export enthält nur verkaufte Artikel, die Penner sind daher die langsamsten verkauften Teile.' : '') };
 if (hot && rad) hist.push({ week: weekId, hot: { id: rid(hot), name: label(hot) }, radar: { id: rid(rad), name: label(rad) } });
 hist.sort((a, b) => String(b.week).localeCompare(String(a.week)));
 const weeks = (old.weeks || []).filter((x) => x.id !== weekId && !x.demo); weeks.push(w); weeks.sort((a, b) => String(b.id).localeCompare(String(a.id)));
@@ -337,7 +392,7 @@ const adminData = { extras, storeName, nos, anfragenCode: old.anfragenCode || ''
 const byId = Object.fromEntries(list.map((r) => [rid(r), r]));
 const teamData = teamOf(w, adminData.screen);
 const screenData = hot && rad ? screenOf(w, hot, rad, (id) => byId[id]) : null;
-list.forEach((r) => { delete r._in; delete r._rev; delete r._cols; delete r._gesamt; });
+list.forEach((r) => { delete r._in; delete r._rev; delete r._ls; delete r._cols; delete r._gesamt; });
 
 await sbSave('admin', await encryptFor(adminData, pub));
 await sbSave('team', await encryptFor(teamData, pub));
