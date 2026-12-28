@@ -1,11 +1,11 @@
 // Ammodo Social Media: macht aus der laufenden Woche einen fertigen Instagram-Entwurf zum Wischen (Intro, The Hottest, Hidden Gem) samt Text.
 // Veröffentlicht nichts. Liest nur die öffentlichen Screen-Daten, braucht keine Codes.
 //
-//   NODE_USE_ENV_PROXY=1 node tools/social.mjs <ausgabeordner> [--intro schrift|teil] [--daten datei.json]
+//   NODE_USE_ENV_PROXY=1 node tools/social.mjs <ausgabeordner> [--daten datei.json]
 //
-// Braucht Playwright mit Chromium (in Claude Code vorinstalliert). Ergebnis: <woche>-1-intro-….jpg, <woche>-2-the-hottest.jpg,
+// Braucht Playwright mit Chromium (in Claude Code vorinstalliert). Ergebnis: <woche>-1-intro.jpg, <woche>-2-the-hottest.jpg,
 // <woche>-3-hidden-gem.jpg (alle 1080×1350) und <woche>-text.txt. Instagram nimmt über die Schnittstelle nur JPEG.
-// Ohne --intro entstehen beide Intros zum Vergleichen. Ohne sicheres Produktfoto fehlt das Teil, dann gibt es auch kein Intro.
+// Ohne sicheres Produktfoto fehlt das Teil, dann gibt es auch kein Intro.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -20,13 +20,10 @@ const TEILE = {
   radar: { datei: '3-hidden-gem', titel: 'Under the <em>Radar</em>', klar: 'Hidden Gem', sub: 'Zu gut zum Übersehen.' },
 };
 const [BREIT, HOCH] = [1080, 1350];
-const INTROS = ['schrift', 'teil'];
 
 const args = process.argv.slice(2), opt = (n) => { const i = args.indexOf(n); return i > -1 ? args[i + 1] : ''; };
-const ziel = args.find((a, i) => !a.startsWith('--') && !['--daten', '--intro'].includes(args[i - 1]));
+const ziel = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--daten');
 if (!ziel) { console.error('Ausgabeordner fehlt.'); process.exit(1); }
-const intros = opt('--intro') ? [opt('--intro')] : INTROS;
-if (!intros.every((x) => INTROS.includes(x))) { console.error('--intro kennt nur: ' + INTROS.join(', ')); process.exit(1); }
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (z) => `&#${z.charCodeAt(0)};`);
 const euro = (n) => '€\u00a0' + new Intl.NumberFormat('de-AT', { useGrouping: 'always', minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(n).replace(/[\s\u00a0\u202f]/g, '.');
@@ -79,15 +76,42 @@ function teilSeite({ art, it }) {
 }
 
 const PFEIL = '<svg class="pfeil" viewBox="0 0 48 24" aria-hidden="true"><path d="M1 12h45M36 2l10 10-10 10"/></svg>';
-function introSeite(variante) {
+function introSeite() {
   const css = '.sub { margin: 0; font-size: 46px; font-weight: 350; line-height: 1.3; letter-spacing: -.015em; } .pfeil { width: 96px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }';
-  if (variante === 'schrift') return seite(DUNKEL, css + ' h2 { font-size: 224px; line-height: .94; margin: auto 0 0; } .unten { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 90px; }',
-    `<h2>Zwei<br>Teile<br><em>der Woche</em></h2><div class="unten"><p class="sub">Ein Bestseller.<br>Ein Hidden Gem.</p>${PFEIL}</div>`);
-  // Das Foto hat weißen Grund. Auf der hellen Fläche verschwindet er durch Multiplizieren, das Teil steht frei.
-  return seite(HELL, css + ` h2 { position: relative; z-index: 1; font-size: 142px; line-height: .96; margin-top: 44px; } .sub { position: relative; z-index: 1; margin-top: 26px; }
-    .foto { position: absolute; left: 50%; top: 560px; width: 1180px; height: auto; transform: translateX(-34%); mix-blend-mode: multiply; }
+  // Beide Teile freigestellt in der Ecke rechts unten: Hidden Gem hinten, Bestseller vorne
+  return seite(HELL, css + ` h2 { position: relative; z-index: 3; font-size: 142px; line-height: .96; margin-top: 44px; } .sub { position: relative; z-index: 3; margin-top: 26px; }
+    .frei { position: absolute; height: auto; }
+    .frei.radar { width: 700px; left: 250px; top: 760px; }
+    .frei.hottest { width: 790px; left: 545px; top: 875px; filter: drop-shadow(-10px 6px 26px rgba(7, 24, 30, .38)); }
+    .frei.karte { width: 560px; height: 700px; object-fit: contain; background: #fff; border-radius: 36px; padding: 24px; filter: drop-shadow(0 6px 26px rgba(7, 24, 30, .16)); }
     .pfeil { position: absolute; left: 60px; bottom: 64px; }`,
-    `<h2>Zwei Teile<br><em>der Woche</em></h2><p class="sub">Ein Bestseller. Ein Hidden Gem.</p><img class="foto" src="/foto">${PFEIL}`);
+    `<h2>Zwei Teile<br><em>der Woche</em></h2><p class="sub">Ein Bestseller. Ein Hidden Gem.</p><img class="foto frei radar" src="/foto-radar"><img class="foto frei hottest" src="/foto-hottest">${PFEIL}`);
+}
+
+// Läuft im Browser: weißen Grund vom Rand her durchsichtig machen und auf das Teil zuschneiden. Der weiche Schatten im Foto bleibt halb durchsichtig.
+function freistellen(q) {
+  const w = q.naturalWidth || q.width, h = q.naturalHeight || q.height, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(q, 0, 0);
+  const pic = x.getImageData(0, 0, w, h), d = pic.data, n = w * h, grund = new Uint8Array(n), stapel = [];
+  const min = (p) => Math.min(d[p * 4], d[p * 4 + 1], d[p * 4 + 2]), max = (p) => Math.max(d[p * 4], d[p * 4 + 1], d[p * 4 + 2]);
+  // Grund und Schatten ändern sich langsam, an der Kante des Teils springt die Helligkeit
+  const nimm = (p, von = p) => { if (!grund[p] && min(p) > 170 && max(p) - min(p) < 14 && Math.abs(min(p) - min(von)) < 8) { grund[p] = 1; stapel.push(p); } };
+  for (let i = 0; i < w; i++) { nimm(i); nimm(n - w + i); }
+  for (let i = 0; i < h; i++) { nimm(i * w); nimm(i * w + w - 1); }
+  while (stapel.length) { const p = stapel.pop(), px = p % w; if (px) nimm(p - 1, p); if (px < w - 1) nimm(p + 1, p); if (p >= w) nimm(p - w, p); if (p < n - w) nimm(p + w, p); }
+  // Zwei Pixel Kante mitnehmen, sonst bleibt ein heller Saum
+  let kante = grund;
+  for (let r = 0; r < 2; r++) { const k = kante.slice(); for (let p = w; p < n - w; p++) if (!kante[p] && (kante[p - 1] || kante[p + 1] || kante[p - w] || kante[p + w])) k[p] = 1; kante = k; }
+  let l = w, o = h, re = 0, u = 0, teil = 0;
+  for (let p = 0; p < n; p++) {
+    if (kante[p]) { const a = 1 - min(p) / 255; for (let k = 0; k < 3; k++) d[p * 4 + k] = a ? (d[p * 4 + k] - 255 * (1 - a)) / a : 0; d[p * 4 + 3] = a * 255; }
+    if (!grund[p]) { teil++; const px = p % w, py = (p - px) / w; l = Math.min(l, px); re = Math.max(re, px); o = Math.min(o, py); u = Math.max(u, py); }
+  }
+  // Sehr helle Teile lassen sich vom weißen Grund nicht sicher trennen, dann bleibt vom Teil zu wenig übrig
+  if (re <= l || u <= o || teil < (re - l) * (u - o) * .5) return null;
+  x.putImageData(pic, 0, 0);
+  const z = document.createElement('canvas'); z.width = re - l + 1; z.height = u - o + 1; z.getContext('2d').drawImage(c, -l, -o);
+  return z;
 }
 
 async function foto(url) {
@@ -117,23 +141,34 @@ fs.mkdirSync(ziel, { recursive: true });
 const { chromium } = createRequire(import.meta.url)('playwright');
 const browser = await chromium.launch(), bilder = [], warnungen = [], teile = [];
 
-async function rendern(name, html, f) {
+async function rendern(name, html, fotos = {}) {
   const page = await browser.newPage({ viewport: { width: BREIT, height: HOCH } });
   await page.route('**/*', (r) => {
     const p = new URL(r.request().url()).pathname;
     if (p === '/') return r.fulfill({ contentType: 'text/html', body: html });
-    if (p === '/foto') return r.fulfill(f);
+    if (fotos[p]) return r.fulfill(fotos[p]);
     const datei = path.join(ROOT, path.normalize(p));
     return fs.existsSync(datei) ? r.fulfill({ path: datei }) : r.abort();
   });
   await page.goto('http://ammodo.test/');
-  await page.evaluate(`(async function () {
+  const karten = await page.evaluate(`(async function () {
     ${ausApp('weissRechnen')}
     await document.fonts.ready;
-    var im = document.querySelector('img.foto'); if (!im) return;
-    await im.decode();
-    var c = weissRechnen(im); if (c) { c.className = 'foto'; im.replaceWith(c); }
+    var freistellen = ${freistellen};
+    var alle = [];
+    for (var im of document.querySelectorAll('img.foto')) {
+      await im.decode();
+      var c = weissRechnen(im); alle.push({ im: im, weiss: c, frei: im.classList.contains('frei') && freistellen(c || im) });
+    }
+    // Klappt das Freistellen bei einem nicht, stehen beide auf weißen Karten, damit sie zusammenpassen
+    var karten = alle.some(function (x) { return x.frei === null; });
+    alle.forEach(function (x) {
+      var neu = (!karten && x.frei) || x.weiss; if (neu) { neu.className = x.im.className; x.im.replaceWith(neu); } else neu = x.im;
+      if (karten) neu.classList.add('karte');
+    });
+    return karten;
   })()`);
+  if (karten) warnungen.push(`${name}: Ein Teil ist zu hell zum Freistellen, beide stehen auf weißen Karten. Bitte ansehen.`);
   const eng = await page.evaluate(() => [...document.querySelectorAll('h2, .hook, .zeile, .sub')].some((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().bottom > innerHeight - 40));
   if (eng) warnungen.push(`${name}: Text passt nicht ganz ins Bild, bitte ansehen.`);
   const ziel1 = path.join(ziel, `${woche}-${name}.jpg`);
@@ -149,8 +184,8 @@ try {
     if (!f) { warnungen.push(`${t.klar} (${it.name}): kein Produktfoto, darum kein Bild.`); continue; }
     teile.push({ art, it, f });
   }
-  if (teile.length === 2) for (const v of intros) await rendern(`1-intro-${v}`, introSeite(v), teile[0].f);
-  for (const x of teile) await rendern(TEILE[x.art].datei, teilSeite(x), x.f);
+  if (teile.length === 2) await rendern('1-intro', introSeite(), Object.fromEntries(teile.map((x) => ['/foto-' + x.art, x.f])));
+  for (const x of teile) await rendern(TEILE[x.art].datei, teilSeite(x), { '/foto': x.f });
 } finally { await browser.close(); }
 if (!teile.length) { console.error(warnungen.join('\n')); process.exit(1); }
 const textDatei = path.join(ziel, `${woche}-text.txt`);

@@ -57,9 +57,9 @@ node tools/team-crypto.mjs encrypt team-keys.json dauerartikel.json nos.enc.json
 Macht aus der laufenden Woche einen Entwurf für Instagram zum Wischen: Intro, The Hottest, Hidden Gem und ein gemeinsamer Text. Veröffentlicht nichts, braucht keine Codes.
 
 ```
-NODE_USE_ENV_PROXY=1 node tools/social.mjs <ausgabeordner> --intro teil      # oder: --intro schrift
+NODE_USE_ENV_PROXY=1 node tools/social.mjs <ausgabeordner>
 ```
 
-Fehlt bei einem Teil das Produktfoto, entsteht nur das Bild des anderen, ohne Intro.
+Fehlt bei einem Teil das Produktfoto, entsteht nur das Bild des anderen, ohne Intro. Lässt sich ein sehr helles Teil nicht freistellen, zeigt das Intro beide auf weißen Karten und meldet es.
 
 Schriften: Geist (`fonts/geist-LICENSE.txt`) und Newsreader (`fonts/OFL.txt`), beide SIL Open Font License. QR-Code: qrcode-generator (MIT).
