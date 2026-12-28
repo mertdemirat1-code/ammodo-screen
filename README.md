@@ -52,4 +52,14 @@ Dauerartikel ändern (Aufbau steht in `tools/dauerartikel.mjs`, die lesbare List
 node tools/team-crypto.mjs encrypt team-keys.json dauerartikel.json nos.enc.json
 ```
 
+## Social Media
+
+Macht aus der laufenden Woche Entwürfe für Instagram: je Teil ein Bild für den Feed, eines für die Story und den Text. Veröffentlicht nichts, braucht keine Codes.
+
+```
+NODE_USE_ENV_PROXY=1 node tools/social.mjs <ausgabeordner>
+```
+
+Aufbau und Marken-Schreibweisen (z. B. „Weber+Weber“) stehen oben in `tools/social.mjs`. Ohne sicheres Produktfoto gibt es für das Teil keinen Entwurf.
+
 Schriften: Geist (`fonts/geist-LICENSE.txt`) und Newsreader (`fonts/OFL.txt`), beide SIL Open Font License. QR-Code: qrcode-generator (MIT).
