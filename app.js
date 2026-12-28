@@ -815,7 +815,7 @@
   }
 
   /* ---- Schaufenster ---- */
-  var LOGO = $('.mark').innerHTML;
+  var LOGO = $('.mark').innerHTML, DUO = $('.duo').outerHTML;
   var win = { on: false, i: 0, t: null, taps: [] };
   function qrSvg(text) {
     if (!window.qrcode) return '';
@@ -849,7 +849,7 @@
     return '<div class="w-slide w-slide--' + sec + '" data-sec="' + sec + '">' +
       '<div class="w-art"><div class="w-frame">' + (it.image ? '<img data-foto="' + esc(it.image) + '" alt="">' : noImg(it)) +
         (hot ? '' : '<span class="gem">Hidden Gem</span>') + '</div></div>' +
-      '<div class="w-text"><div class="w-top"><span class="mark">' + LOGO + '</span></div>' +
+      '<div class="w-text"><div class="w-top">' + DUO + '</div>' +
       '<div class="w-main"><h2 class="w-kick">' + (hot ? 'The <em>Hottest</em>' : 'Under the <em>Radar</em>') + '</h2>' +
         '<p class="w-sub">' + (hot ? 'Unser angesagtester Artikel.' : 'Zu gut zum Übersehen.') + '</p>' +
         (hook ? '<p class="w-hook">' + esc(hook) + '</p>' : '') +
